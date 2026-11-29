@@ -54,7 +54,7 @@ function loadGame() {
   const M = {};
   Object.getOwnPropertyNames(Math).forEach(k => { M[k] = Math[k]; });
   const ctx = {
-    console, SP: { NONE: 0, ROW: 1, COL: 2, BOMB: 3, RAIN: 4 },
+    console, SP: { NONE: 0, ROW: 1, COL: 2, BOMB: 3, RAIN: 4, PAW: 5 },
     document: { createElement: el, querySelector: el, querySelectorAll: () => [], addEventListener: noop, body: el() },
     window: { matchMedia: () => ({ matches: false }), devicePixelRatio: 1, addEventListener: noop },
     performance: { now: () => Date.now() }, navigator: { language: 'en' },

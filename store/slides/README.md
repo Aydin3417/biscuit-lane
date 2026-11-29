@@ -21,16 +21,16 @@ python store/slides/render.py
 
 | # | Headline (EN) | Headline (TR) | Screen shown |
 |---|---|---|---|
-| 1 | Match 3 with **your own pets** | **Kendi hayvanlarınla** üçlü eşleştirme | A level in play on a heart-shaped board (level 8): rockets and a bomb on it, the goal half done, the pet half charged |
-| 2 | A cosy logic puzzle, **a new one daily** | Sakin bir mantık bulmacası, **her gün yenisi** | Nap time, a board two-thirds put to bed |
-| 3 | Adopt cats and dogs, **watch them grow** | Kedi, köpek sahiplen, **büyümelerini izle** | The room: the pet, the next level, the daily walk, the season book |
+| 1 | Match 3 with **your own pets** | **Kendi hayvanlarınla** üçlü eşleştirme | Level 9 the instant a rocket meets a bomb, shown 1.3x so the faces read at search size; two laurels: 1000+ levels, plays offline |
+| 2 | Adopt cats and dogs, **watch them grow** | Kedi, köpek sahiplen, **büyümelerini izle** | The room, with two of the animals drawn large standing on the card |
+| 3 | A cosy logic puzzle, **a new one daily** | Sakin bir mantık bulmacası, **her gün yenisi** | Nap time, a board two-thirds put to bed |
 | 4 | A puzzle lane that **keeps on going** | Hiç bitmeyen bir **bulmaca yolu** | The map around level 34, where the next hard levels show their flame |
 | 5 | Pick who comes **home with you** | Eve kim gelecek, **sen seç** | The breed picker from the first launch |
 | 6 | Decorate a **cozy** room for them | Onlara **sıcacık** bir oda döşe | The shop's furniture shelf |
 | 7 | **A gift on the step,** a walk to take | **Her gün bir hediye,** her gün yeni bölüm | The daily basket and its seven-day ladder |
 | 8 | Three stars and **one happy cat** | Üç yıldız ve **mutlu bir kedi** | The win card |
 
-Nap time is second since 1.3.0: the cat logic puzzle is what the chart's top free game was being found by, and the second picture is the last one most people see. The first, third and fourth carry the words of the store name and subtitle (match 3, pets, adopt, cats, dogs, puzzle), because those are the three the search results show and the App Store reads the text in them.
+Since 1.6 the first slide is a moment rather than a board at rest — in a search result the old one was a grid of small faces — and the room with its animals large is second. Nap time moved to third and stays in the three a search result shows; it was second from 1.3.0: the cat logic puzzle is what the chart's top free game was being found by, and the second picture is the last one most people see. The first, third and fourth carry the words of the store name and subtitle (match 3, pets, adopt, cats, dogs, puzzle), because those are the three the search results show and the App Store reads the text in them.
 
 ## Every claim, against the build
 
@@ -47,11 +47,12 @@ Guideline 2.3 asks that screenshots show the app as it is. Each screen is a phot
 | "Three cats, three dogs … its own special move" | `BREEDS` and `ABILITIES`, six of each |
 | "Rugs, armchairs, cat towers, hats and collars, all earned by playing" | All priced in coins, and coins are only earned (or converted from treats) |
 | "A daily basket that grows for seven days, and a fresh level every morning" | The gift ladder and the daily walk |
-| "Plays offline" | Nothing is fetched to play; videos, anonymous play data and purchase checks need a connection and the game runs without them |
+| "1000+ levels" (laurel) | Levels 1-1000 are built and each fitted on the real game (13-run-fit.js), and the run goes on past them |
+| "Plays offline" (laurel and slide 8) | Nothing is fetched to play; videos, anonymous play data and purchase checks need a connection and the game runs without them |
 | "No ad ever breaks into the middle of a level" | Rewarded videos are asked for; the one interstitial (since 1.3.0) plays only between levels, after a win, never on install day and never for a payer (ADS.breakDue, 19-ads.js) |
 
 Nothing shown is behind a purchase.
 
-## iPhone only, for now
+## iPhone only, until 1.6
 
-The app targets iPhone alone (`TARGETED_DEVICE_FAMILY = 1`). On a wide screen the game is a 468-point frame in the middle of the display, which on a 13" iPad is under half the width, and it has never been seen on one. An iPad owner can still install it and it runs as an iPhone app. Going universal later is a setting; going back after shipping universal is not allowed, so this is the direction that can be undone. `capture.js all` and `render.py pad` still make the iPad set for the day the layout is worth showing.
+Since 1.6 the project targets iPhone and iPad (`TARGETED_DEVICE_FAMILY = "1,2"`, see the main README), so the next submission needs the iPad set; until then, what follows was true. The app targeted iPhone alone (`TARGETED_DEVICE_FAMILY = 1`). On a wide screen the game is a 468-point frame in the middle of the display, which on a 13" iPad is under half the width, and it has never been seen on one. An iPad owner can still install it and it runs as an iPhone app. Going universal later is a setting; going back after shipping universal is not allowed, so this is the direction that can be undone. `capture.js all` and `render.py pad` still make the iPad set for the day the layout is worth showing.

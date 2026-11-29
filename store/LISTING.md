@@ -670,3 +670,30 @@ not automated.
 7. **Server** — see server/README.md: a Supabase project (the free plan
    allows two active ones per account), four commands, then `BACKEND` in
    `src/js/10-data.js`.
+
+## What's new — 1.6.0
+
+Submitted with new screenshots in every localisation (store/slides: the
+first slide is the blast with two laurels, the room second, nap time
+third) and, for the first time, an iPad 13" set, since 1.6 runs on iPad.
+The other five languages' text is in store/l10n/<lang>.json.
+
+**English**
+
+```
+• A new piece: the paw! Match four in a square and it pounces on whatever the level needs. Swap it with a rocket or a bomb and it carries it there.
+• Now on iPad, using the whole screen.
+• Bigger, brighter video rewards — watch the prize fly into your purse.
+• When you are offered five more moves, your coins and treats are right there.
+• Every level rebalanced around the new piece.
+```
+
+**Türkçe**
+
+```
+• Yeni taş: pati! Kare şeklinde 4 taş eşleştir, bölümün istediği yere zıplasın. Roket ya da bombayla değiştir, onu hedefe taşısın.
+• Artık iPad'de, tam ekran.
+• Video ödülleri daha büyük ve parlak; ödülün cüzdanına uçuşunu izle.
+• +5 hamle teklifinde altının ve kemiğin artık hemen görünüyor.
+• Tüm bölümler yeni taşa göre yeniden dengelendi.
+```

@@ -1102,7 +1102,7 @@ function drawBody(c, spec, s, o) {
 }
 
 /* ---------------- tiles ---------------- */
-const SP = { NONE: 0, ROW: 1, COL: 2, BOMB: 3, RAIN: 4 };
+const SP = { NONE: 0, ROW: 1, COL: 2, BOMB: 3, RAIN: 4, PAW: 5 };
 const spriteCache = new Map();
 function tileSprite(type, sp, px, marks, blink, cheer) {
   const key = type + '|' + sp + '|' + Math.round(px) + '|' + (marks ? 1 : 0)
@@ -1305,6 +1305,7 @@ function paintTile(c, type, sp, px, marks, blink, cheer) {
 
   /* the casing goes on last, around the outside */
   if (sp === SP.BOMB) paintBomb(c, s, type);
+  if (sp === SP.PAW) paintPaw(c, s, type);
 
   /* The shape cue. It has to be readable at the size a tile actually is
      — about 42px on a narrow phone — because for a player who needs it
@@ -1362,6 +1363,33 @@ function paintRocket(c, s, vert, type) {
     c.fillStyle = rgba('#FFFFFF', .45);
     chev(s * .155, s * .12, s * .18); c.fill();
     c.restore();
+  });
+  c.restore();
+}
+/* The paw (1.6): a white print stamped on a gold disc at the tile's
+   shoulder, big enough to read at 42px, and a gold rim so the piece
+   reads as special from across the board before the print does. The
+   face stays clear — the animal is still what you match it on. */
+function paintPaw(c, s, type) {
+  c.save();
+  c.strokeStyle = '#FFC93C';
+  c.lineWidth = s * .07;
+  tilePath(c, type || 0, -s * .44, -s * .44, s * .88, s * .88);
+  c.stroke();
+  const bx = s * .26, by = -s * .26, br = s * .23;
+  c.fillStyle = rgba('#3A2503', .35);
+  ellipse(c, bx, by + s * .02, br, br); c.fill();
+  const g = c.createLinearGradient(0, by - br, 0, by + br);
+  g.addColorStop(0, '#FFE27A'); g.addColorStop(1, '#F0A81C');
+  c.fillStyle = g;
+  ellipse(c, bx, by, br, br); c.fill();
+  c.strokeStyle = '#7A4A06'; c.lineWidth = s * .022;
+  ellipse(c, bx, by, br, br); c.stroke();
+  c.fillStyle = '#FFFFFF';
+  const u = br * .9;
+  ellipse(c, bx, by + u * .22, u * .36, u * .3); c.fill();
+  [[-.42, -.12], [-.15, -.4], [.15, -.4], [.42, -.12]].forEach(([dx, dy]) => {
+    ellipse(c, bx + dx * u, by + dy * u, u * .14, u * .17); c.fill();
   });
   c.restore();
 }
@@ -1487,6 +1515,20 @@ function drawTileFx(c, type, sp, s, t, seed) {
     /* the glow it casts back down onto the casing */
     c.globalAlpha = flick * .22;
     c.drawImage(blobBrush('#FFB43C'), -s * .1, -s * .5, s * .6, s * .6);
+    c.restore();
+    return;
+  }
+
+  if (sp === SP.PAW) {
+    /* the badge breathes and a glint runs round the rim */
+    const k = .5 + .5 * Math.sin(ph * 4.2);
+    c.save();
+    c.globalCompositeOperation = 'lighter';
+    c.globalAlpha = .25 + k * .35;
+    c.drawImage(blobBrush('#FFD866'), s * .27 - s * .32, -s * .27 - s * .32, s * .64, s * .64);
+    const a = ph * 2.4;
+    c.globalAlpha = .7;
+    c.drawImage(blobBrush('#FFFFFF'), Math.cos(a) * s * .42 - s * .1, Math.sin(a) * s * .42 - s * .1, s * .2, s * .2);
     c.restore();
     return;
   }

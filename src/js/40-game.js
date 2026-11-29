@@ -182,11 +182,21 @@ function stampTray(c) {
   }
   c.drawImage(TRAY.cv, G.ox - TRAY.m, G.oy - TRAY.m, TRAY.w, TRAY.h);
 }
+/* On a tablet the board would take the whole width and push the scene
+   behind it — the stretch, the hedge, the pet watching — down to a 60px
+   strip at the top: at 820 x 1180 the cells came to 98px and the pet's
+   ears were all that showed. Where the wrap is both wider and taller
+   than any phone gives it, a quarter of its height is kept for the
+   scene and the board stands in the middle of the world instead of
+   covering it (82px cells on an iPad Air). A phone's board is bound by
+   its width long before this, so nothing on a phone moves. */
 function boardCellFor(wrap, B) {
   if (!wrap || !B || wrap.clientWidth <= 0) return 0;
+  const W = wrap.clientWidth, H = wrap.clientHeight;
+  const roomy = W >= 600 && H >= 760;
   return Math.max(22, Math.floor(Math.min(
-    (wrap.clientWidth - 6 - BOARD_PAD * 2) / B.w,
-    (wrap.clientHeight - 6 - BOARD_PAD * 2) / B.h)));
+    (W - 6 - BOARD_PAD * 2) / B.w,
+    ((roomy ? H * .76 : H) - 6 - BOARD_PAD * 2) / B.h)));
 }
 function layoutBoard() {
   const wrap = $('#boardWrap');
@@ -933,9 +943,26 @@ function specialKeys(B, r, c, sp, type) {
     const tt = type === undefined || type < 0 ? commonType(B) : type;
     tilesOfType(B, tt).forEach(([rr2, cc]) => keys.push(rr2 + ':' + cc));
     SFX.rainbow(); G.flash = .5;
+  } else if (sp === SP.PAW) {
+    /* The cross goes now; the cell it pounces on goes when it lands,
+       one wave later, so the player sees it leave, fly and arrive rather
+       than two things vanishing in the same frame (blastWaves). */
+    const cross = pawCross(r, c);
+    cross.forEach(k => keys.push(k));
+    ring(r, c, gem);
+    FX.blast(sx, sy, G.cell * .7, gem);
+    SFX.whoosh(span);
+    const to = pawTarget(B, new Set(cross));
+    if (to) {
+      keys.late = [to[0] + ':' + to[1]];
+      FX.pounce(sx, sy, cellX(to[1]) + G.cell / 2, cellY(to[0]) + G.cell / 2, G.cell, gem, PAW_FLIGHT());
+    }
   }
   return keys;
 }
+/* how long a paw is in the air: the wave it leaves on and the gap after
+   it, about, so it lands as the next wave starts */
+const PAW_FLIGHT = () => pace(reduceMotion() ? 60 : 300);
 
 /* Runs a blast and every special it sets off, wave by wave. */
 async function blastWaves(startKeys, chain, silent) {
@@ -945,7 +972,18 @@ async function blastWaves(startKeys, chain, silent) {
   let totalTiles = 0;
   /* what went, by slot, for the week's event (53-events.js) */
   const bySlot = {};
+  /* what a paw goes for is what the goals still want (pawTarget) */
+  if (G.B && G.goals) G.B.wants = G.goals.filter(g => g.have < g.need).map(g => [g.kind, g.arg]);
+  /* paws in the air: their cells join the wave after the one they left
+     on, and that wave waits for them to arrive */
+  let late = [], landAt = 0;
   while (wave.length && guard++ < 24) {
+    if (landAt) {
+      const left = landAt - performance.now();
+      if (left > 0) await wait(left);
+      if (stale(_ep)) return;
+      landAt = 0;
+    }
     /* `mole` was missing from this, so closing a hill did undefined + 1,
        applyCounts read NaN as nothing, and every molehill level from 76
        on could not be won — while the solver, which had the field,
@@ -1018,8 +1056,15 @@ async function blastWaves(startKeys, chain, silent) {
       if (cell.tile === it.t) cell.tile = null;
     });
     /* next wave from specials we just consumed */
-    const next = [];
-    ctx.chain.forEach(s => { specialKeys(G.B, s.r, s.c, s.sp, s.type).forEach(k => next.push(k)); });
+    const next = late.slice();
+    late = [];
+    ctx.chain.forEach(s => {
+      const ks = specialKeys(G.B, s.r, s.c, s.sp, s.type);
+      ks.forEach(k => next.push(k));
+      if (ks.late) { ks.late.forEach(k => late.push(k)); landAt = Math.max(landAt, performance.now() + PAW_FLIGHT()); }
+    });
+    /* a pounce leaving on the last wave still has to land */
+    if (!next.length && late.length) { next.push(...late); late = []; }
     wave = next;
     if (next.length) await wait(pace(reduceMotion() ? 30 : 90));
     if (stale(_ep)) return;
@@ -1399,6 +1444,13 @@ function comboOf(a, b) {
     if (other.sp === SP.NONE) return 'raincolor';
     return 'rainspecial';
   }
+  /* A paw carries what it is swapped with to the cell it pounces on:
+     a rocket fires along there, a bomb goes off there, and two paws are
+     three, each landing with its own cross. */
+  if (A === SP.PAW || Bp === SP.PAW) {
+    const other = A === SP.PAW ? Bp : A;
+    return other === SP.PAW ? 'pawpaw' : other === SP.BOMB ? 'pawbomb' : 'pawrow';
+  }
   if ((A === SP.ROW || A === SP.COL) && (Bp === SP.ROW || Bp === SP.COL)) return 'cross';
   if (A === SP.BOMB && Bp === SP.BOMB) return 'bigbomb';
   /* A bomb and a rocket, and only that pair. This line used to read
@@ -1440,7 +1492,7 @@ async function runCombo(kind, a, b) {
     const type = other.type >= 0 ? other.type : commonType(B);
     tilesOfType(B, type).forEach(([r, c]) => {
       const t = B.cell[r][c].tile;
-      if (t) { t.sp = other.sp === SP.BOMB ? SP.BOMB : (Math.random() < .5 ? SP.ROW : SP.COL); t.jiggle = 1; }
+      if (t) { t.sp = other.sp === SP.BOMB || other.sp === SP.PAW ? other.sp : (Math.random() < .5 ? SP.ROW : SP.COL); t.jiggle = 1; }
     });
     SFX.rainbow(); G.flash = .8;
     await wait(pace(280));
@@ -1464,11 +1516,47 @@ async function runCombo(kind, a, b) {
     ring(at[0], at[1], PAL.accent);
     SFX.bomb();
   }
+  let carry = null;
+  if (kind === 'pawpaw' || kind === 'pawbomb' || kind === 'pawrow') {
+    const other = ta.sp === SP.PAW ? tb : ta;
+    carry = { kind, sp: other.sp, type: other.type >= 0 ? other.type : ta.type };
+    pawCross(at[0], at[1]).forEach(k => keys.add(k));
+    const [sx, sy] = cellFX(at[0], at[1]);
+    FX.blast(sx, sy, G.cell, slotGem(carry.type));
+    SFX.whoosh();
+  }
   /* the two combo pieces are spent */
   if (ta) ta.sp = SP.NONE;
   if (tb) tb.sp = SP.NONE;
   await blastWaves(keys, 2);
   if (stale(_ep)) return;
+  if (carry) {
+    /* and then they fly: one, or three for two paws, each to its own cell */
+    G.B.wants = G.goals.filter(g => g.have < g.need).map(g => [g.kind, g.arg]);
+    const [sx, sy] = cellFX(at[0], at[1]);
+    const taken = new Set(pawCross(at[0], at[1]));
+    const land = [];
+    for (let i = 0; i < (carry.kind === 'pawpaw' ? 3 : 1); i++) {
+      const to = pawTarget(G.B, taken);
+      if (!to) break;
+      taken.add(to[0] + ':' + to[1]);
+      land.push(to);
+      FX.pounce(sx, sy, cellX(to[1]) + G.cell / 2, cellY(to[0]) + G.cell / 2, G.cell, slotGem(carry.type), PAW_FLIGHT());
+    }
+    if (land.length) {
+      await wait(PAW_FLIGHT());
+      if (stale(_ep)) return;
+      const hit = new Set();
+      land.forEach(([r, c]) => {
+        const ks = carry.kind === 'pawpaw' ? pawCross(r, c)
+          : specialKeys(G.B, r, c, carry.sp, carry.type);
+        ks.forEach(k => hit.add(k));
+      });
+      G.shake = Math.max(G.shake, 7);
+      await blastWaves(hit, 3);
+      if (stale(_ep)) return;
+    }
+  }
   await settleBoard();
   if (stale(_ep)) return;
   await resolveBoard(null);
@@ -2467,7 +2555,8 @@ function hintScore(a, b) {
          or a five sat elsewhere on the board — exactly the failure the
          comment above says it was written to avoid. Found by following
          the hint move for move through level one and losing at 26/34. */
-      const len = Math.max(run.maxH || 0, run.maxV || 0);
+      /* a square makes a paw: between a three and a four */
+      const len = Math.max(run.maxH || 0, run.maxV || 0, run.sq ? 3.5 : 0);
       if (len > best) best = len;
       run.cells.forEach(([r2, c2]) => {
         const cell = openCell(G.B, r2, c2);
@@ -2635,6 +2724,7 @@ function describeCell(r, c) {
     if (t.sp === SP.ROW) what = T('a11y_rocket_h', { what });
     else if (t.sp === SP.COL) what = T('a11y_rocket_v', { what });
     else if (t.sp === SP.BOMB) what = T('a11y_bomb', { what });
+    else if (t.sp === SP.PAW) what = T('a11y_paw', { what });
   }
   const extra = [];
   if (cell.ice > 0) extra.push(T('a11y_ice'));

@@ -159,6 +159,13 @@ const MODEL_BIAS = .01;
    place where a hard roll costs something a replay cannot give back.
    Generous, and the same kind of generous whatever it rolls. */
 const DAILY_CLEAR = .85;
+/* The paw (1.6) made the walk easier: 89% before it, 93% after, six
+   games a day over 360 days. Left there on purpose. Aiming it ten points
+   under the curve brought the whole back to 90% by taking crate days
+   from 84% to 71% and leaving three days never won, while mud, rescue
+   and score days sit near their ceiling and did not move — the wrong
+   trade on the one level that carries a streak. The curves in
+   12-curve.js predate the paw; drawing them again is the real fix. */
 
 /* What share of games this level is meant to be won.
 

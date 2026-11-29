@@ -5135,3 +5135,82 @@ said bring all of it.
   App ID had when it was made.
 - **Who comes back**: `server/supabase/migrations/20261124000000_retention.sql`
   adds `v_first_days` and `v_first_days_daily` (run 24 Nov; a hand-made `v_retention` with d1/d3/d7/d14/d30 cohorts was already there and is left alone).
+
+## 1.6 (not yet released): the iPad, the video button, and the paw
+
+Asked on 25 Nov 2026: make the game look right on an iPad, find out
+which pieces the genre has that this game does not, and make the video
+offer something a player wants to press.
+
+**The iPad was running the iPhone app.** `TARGETED_DEVICE_FAMILY` was
+1, so iPadOS showed a scaled-up iPhone. It is `"1,2"` now, which is a
+door that only opens one way: once a version that runs on iPad ships,
+iPad support cannot be taken back, and App Store Connect asks for 13"
+iPad screenshots on the next submission. In the page, a touch screen of
+at least 600 x 600 (`any-pointer:coarse`, so an iPad with a trackpad
+counts) gets the whole screen instead of the 468 x 936 card a desktop
+browser keeps: type grows with the short side, the reading column stops
+at 760px, and `boardCellFor` keeps a quarter of a roomy wrap for the
+scene, so the board stands in the world rather than over it (82px cells
+on an iPad Air in portrait, where the card gave 52). A phone's board is
+bound by its width and does not move.
+
+**One video button.** Every rewarded slot — win card, out of moves,
+level card, chest, daily gift, no hearts, the shop's free treats, the
+earn-treats sheet — draws `adCta`: the prize in big numerals with its
+icon, a play badge, a x2 / x3 tag where it multiplies, "free · watch a
+video" underneath. Watched, `adPayoff` turns it into a receipt, bursts
+the prize above it and flies what can be counted into the purse, or
+into the card's own reward pill where the purse is hidden (the win
+card's coins count from +18 to +54). `tools`-free check: every slot was
+pressed through a stand-in `ADS` at iPad size and paid what it says.
+
+**The paw.** The genre's pieces, side by side: four in a line, an L or
+T, five in a line and every pair of them were already here. The one
+missing was the square — Royal Match's propeller, four of a kind in a
+2x2. `findMatches` sees squares now; a square makes a paw (after the
+longer shapes, so a square inside an L is still a bomb). Set off, it
+clears a cross and pounces on the cell `pawTarget` (30-engine.js)
+scores highest for what the goals still want — mud, bramble, crates,
+mice, bones, the wanted colour, a hungry face — landing a wave later so
+the flight can be seen. Swapped with a rocket or a bomb it carries it
+there; two paws are three; a star turns a colour into paws. The game
+and the solver read the same `pawTarget`, and test/game-rules.js has
+four new checks (a square is a move, it leaves a paw, a paw finds the
+only mud on the board six cells away, a paw carries a rocket to the
+row it lands on).
+
+The paw made the game easier, which was measured before anything else
+was decided: test/all-levels.js, six games on each of levels 1-1000,
+same seeds both sides, 46.9% cleared before and 57.8% after, every
+kind but mud and hills up by ten points or more. So every level was
+refitted on the real game (test/real-run.js, sixteen games a point, an
+hour and forty minutes on fifteen workers): mean miss 3%, bias 0, the
+average budget down from 20.9 moves to 18.9. Replayed on
+all-levels.js's seeds, which the fit never saw: 46.1%, each band within
+a point and a half of where it was (1-20 82.5 -> 80.8, 21-60 65.0 ->
+65.0, 61-200 52.1 -> 52.1, 201-400 44.9 -> 45.0, 401-1000 44 -> 43).
+The daily walk has no fitted rows; it went from 89% to 93% and is left
+there, for the reason written beside `DAILY_CLEAR`.
+
+**The wallet where money is asked for.** The top bar, and the purse in
+it, is hidden in a level, so the out-of-moves card offered five moves
+for 500 coins or 9 treats without showing either balance, and the
+stores opened over it did the same. Every card that names a price now
+carries "You have: coins, treats" (`walletHtml`), redrawn by
+`syncPurse`, and a price the wallet cannot cover is dimmed. Putting it
+there turned up a bug: short of coins, the "+5 moves" button opened the
+coin purse *behind* the card, so the tap did nothing anyone could see.
+The purse opens over the card now, as the treat store has since 4 Oct.
+
+**Before it went out (29 Nov).** The full suite found two things the
+paw had brought with it. `fillBoard` checked a new tile against lines
+of three and not squares, so one board in ten was dealt holding four of
+a kind in a 2x2 (test/sim.js, 35 of 360); `wouldMatch` checks the
+square now, and the clean-up after a shuffle gives a tile a colour that
+makes no match where it stands. And seven score levels asked more a
+move than test/sim.js's pre-paw ceiling; played on the real game over
+three seed families they all clear, five of them under their target, so
+those five (and lane level 55) were set by hand and the ceiling moved
+to what was measured (13-run-fit.js, sim.js). With both in, all 1000
+levels replayed at 45.9% cleared against 46.9% before the paw.

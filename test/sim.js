@@ -240,6 +240,13 @@ const CEILING = {
   score: 620,
   scoreOnly: 1150
 };
+/* Re-measured on 29 Nov 2026, after the paw (1.6): a square match is a
+   move now and the paw pounces on top of it, so a move scores more than
+   it did. On the real game, three seed families at sixteen games, level
+   290 clears 23% asking 1,608 a move and level 40, score with a rescue,
+   31% at 750. The ceilings are the most that was asked and still cleared. */
+CEILING.score = 800;
+CEILING.scoreOnly = 1650;
 function auditReachable(d, label, problems) {
   const named = d.goals.filter(g => g[0] === GK.COLLECT);
   d.goals.forEach(g => {

@@ -93,6 +93,30 @@ function syncPurse() {
   const plus = '<span class="plus" aria-hidden="true">+</span>';
   $('#chipCoins').innerHTML = IC.coin + '<span class="num">' + fmtPurse(SAVE.coins) + '</span>' + plus;
   $('#chipTreats').innerHTML = IC.treat + '<span class="num">' + fmtPurse(SAVE.treats) + '</span>' + plus;
+  syncWallets();
+}
+
+/* WHAT YOU HAVE, WHERE YOU ARE ASKED TO PAY (1.6).
+
+   The purse lives in the top bar, and the top bar is hidden in a level.
+   So the one card in the game that asks for coins or treats while the
+   player is deciding — five more moves on a lost level, 500 coins or 9
+   treats — asked without showing either number, and the coin purse and
+   the treat store opened over it did the same. The owner, 26 Nov 2026:
+   "how many treats and coins I have, we can't see". Every card that
+   names a price now carries the wallet, every copy is redrawn by
+   syncPurse, and a price button the wallet cannot cover says so by
+   dimming its price (data-cost-coins / data-cost-treats). */
+function walletInner() {
+  return `<span class="wl">${T('wallet_have')}</span>
+    <span class="w coin">${IC.coin}<b class="num">${fmt(SAVE.coins)}</b></span>
+    <span class="w treat">${IC.treat}<b class="num">${fmt(SAVE.treats)}</b></span>`;
+}
+function walletHtml() { return `<div class="wallet">${walletInner()}</div>`; }
+function syncWallets() {
+  $$('.wallet').forEach(w => { w.innerHTML = walletInner(); });
+  $$('[data-cost-coins]').forEach(b => b.classList.toggle('short', SAVE.coins < +b.dataset.costCoins));
+  $$('[data-cost-treats]').forEach(b => b.classList.toggle('short', SAVE.treats < +b.dataset.costTreats));
 }
 
 /* What the interface answers to.
@@ -1011,7 +1035,7 @@ function freeTreatsHtml() {
   return `<div class="card freeCard">
     <span class="freeIc">${IC.treat}</span>
     <span class="t"><b>${T('free_t')}</b><small>${T('free_s', { n: ADS.treatReward, left: ADS.left('treat') })}</small></span>
-    <button class="btn sky" id="freeTreats">${IC.video}${T('ad_go')}</button>
+    ${adCta('freeTreats', { treats: ADS.treatReward }, T('ad_daily', { n: ADS.treatReward }))}
   </div>`;
 }
 async function watchForTreats(e) {
@@ -1019,9 +1043,159 @@ async function watchForTreats(e) {
   b.disabled = true;
   if (!await ADS.show('treat')) { b.disabled = false; SFX.bad(); return; }
   SAVE.treats += ADS.treatReward;
-  persist(true); syncPurse(); SFX.coin();
-  toast(T('store_thanks', { n: ADS.treatReward }), 'treat');
+  persist(true);
+  await adPayoff(b, { treats: ADS.treatReward });
   if (SCREEN === 'shop') renderShop();
+}
+
+/* ---------- the video button, and what it pays (1.6) ----------
+
+   Every rewarded video was a plain blue pill in small type — "Watch a
+   video: +36 coins and a treat" — the same size as Cancel, and after the
+   video the reward arrived as a toast while the number on the card
+   stayed what it was. The genre draws this button as the brightest thing
+   on the card with the prize as its headline, and pays it where the
+   player can watch it land; ours read as small print, and the server
+   agreed: 0 rewards in 168 requests before 1.3, and the double on the
+   win card was taken twice in fifteen offers (ADS.caps, 1.5).
+
+   One shape for every slot now, so a player who has met it once knows it
+   anywhere: a play badge, the prize in big numerals with its icon, one
+   small line saying it is a video and free, and a tag for a multiplier.
+   The old sentence stays as the accessible name. `gain` is what the
+   video gives, in the same words adPayoff takes. */
+const AD_ICON = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8.6 5.6c0-1 1.1-1.6 2-1.1l8.4 5.4c.8.5.8 1.7 0 2.2l-8.4 5.4c-.9.6-2-.1-2-1.1z" transform="translate(-1.4 1.6)"/></svg>';
+function adGainBits(gain) {
+  const bits = [];
+  if (gain.coins) bits.push(['coin', IC.coin, '+' + fmt(gain.coins)]);
+  if (gain.treats) bits.push(['treat', IC.treat, '+' + gain.treats]);
+  if (gain.hearts) bits.push(['heart', IC.heart, '+' + gain.hearts]);
+  if (gain.moves) bits.push(['move', IC.plusmove, '+' + gain.moves + ' ' + T('lose_moves')]);
+  if (gain.rocket) bits.push(['rocket', IC.rocket, '+' + gain.rocket]);
+  return bits;
+}
+function adCta(id, gain, aria, tag) {
+  const label = String(aria || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+  return `<button class="adCta" id="${id}" aria-label="${label}">
+    <span class="adPlay" aria-hidden="true">${AD_ICON}</span>
+    <span class="adBody">
+      <span class="adGain">${adGainBits(gain).map(([k, ic, t]) => `<span class="g ${k}">${ic}<b class="num">${t}</b></span>`).join('')}</span>
+      <small>${T('ad_cta')}</small>
+    </span>
+    ${tag ? `<span class="adTag">${tag}</span>` : ''}
+    <span class="adShine" aria-hidden="true"></span>
+  </button>`;
+}
+/* A number on a card running from one value to another, eased, after a
+   delay; `done` when it gets there. */
+function countUp(el, a, b, dur, delay, fmtFn, done) {
+  if (!el) return;
+  const f = fmtFn || (v => String(v));
+  if (reduceMotion()) { el.textContent = f(b); if (done) done(); return; }
+  const t0 = performance.now() + (delay || 0);
+  const step = t => {
+    if (!el.isConnected) return;
+    const k = clamp((t - t0) / dur, 0, 1);
+    el.textContent = f(Math.round(a + (b - a) * (1 - Math.pow(1 - k, 3))));
+    if (k < 1) requestAnimationFrame(step); else if (done) done();
+  };
+  requestAnimationFrame(step);
+}
+/* The same button made after the card is up (ADS.later). */
+function adCtaEl(id, gain, aria, tag) {
+  const d = document.createElement('div');
+  d.innerHTML = adCta(id, gain, aria, tag);
+  return d.firstElementChild;
+}
+
+/* What a watched video looks like from the outside: the button turns
+   into a receipt, the prize bursts out of it, and what can be counted
+   flies to the purse it belongs in and lands with a tick each — the
+   purse counting up rather than changing in one frame. The save has
+   already been written by the caller; this only shows it. Resolves when
+   the last piece has landed, so a card that closes after it closes on
+   the player's new total rather than in the middle of it. */
+function adPayoff(btn, gain, opts) {
+  opts = opts || {};
+  const bits = adGainBits(gain);
+  const calm = reduceMotion();
+  buzz(HAP.win);
+  SFX.levelup();
+  if (btn && btn.isConnected) {
+    btn.classList.add('paid');
+    btn.disabled = true;
+    const play = btn.querySelector('.adPlay');
+    if (play) play.innerHTML = IC.check;
+    const small = btn.querySelector('.adBody small');
+    if (small) small.textContent = opts.note || T('ad_got');
+  }
+  const from = btn && btn.isConnected ? btn.getBoundingClientRect() : null;
+  if (!from || calm) { syncPurse(); return Promise.resolve(); }
+  const cx = from.left + from.width / 2, cy = from.top + from.height / 2;
+
+  /* the prize, said once and large, above the button */
+  const pop = document.createElement('div');
+  pop.className = 'adPop';
+  pop.innerHTML = bits.map(([k, ic, t]) => `<span class="g ${k}">${ic}<b class="num">${t}</b></span>`).join('');
+  pop.style.left = cx + 'px'; pop.style.top = from.top + 'px';
+  document.body.appendChild(pop);
+  setTimeout(() => pop.remove(), 1500);
+
+  /* a ring of sparks off the button itself */
+  for (let i = 0; i < 14; i++) {
+    const s = document.createElement('i');
+    s.className = 'adSpark';
+    const a = (i / 14) * Math.PI * 2, d = 60 + Math.random() * 50;
+    s.style.left = cx + 'px'; s.style.top = cy + 'px';
+    s.style.setProperty('--dx', Math.cos(a) * d + 'px');
+    s.style.setProperty('--dy', Math.sin(a) * d * .7 + 'px');
+    s.style.setProperty('--hue', ['#FFD34E', '#FF8FB1', '#7FD3FF', '#9BE58B'][i % 4]);
+    document.body.appendChild(s);
+    setTimeout(() => s.remove(), 800);
+  }
+
+  /* the countable part flies home */
+  const purse = { coin: '#chipCoins', treat: '#chipTreats', heart: '#chipHearts', move: '#movesBox' };
+  const flights = [];
+  bits.forEach(([k, ic], bi) => {
+    const chip = (opts.to && opts.to[k]) || (purse[k] && $(purse[k]));
+    const r = chip && chip.isConnected ? chip.getBoundingClientRect() : null;
+    /* nothing on screen to land in (the purse is hidden during a level):
+       the burst above the button is the whole payoff */
+    if (!r || !r.width || r.bottom < 0) return;
+    const tx = r.left + r.width / 2, ty = r.top + r.height / 2;
+    const n = k === 'coin' ? 10 : k === 'treat' ? Math.min(6, Math.max(3, gain.treats || 0)) : 3;
+    for (let i = 0; i < n; i++) {
+      const f = document.createElement('span');
+      f.className = 'adFly ' + k;
+      f.innerHTML = ic;
+      document.body.appendChild(f);
+      const sx = cx + (Math.random() - .5) * from.width * .5, sy = cy + (Math.random() - .5) * 20;
+      const mx = sx + (Math.random() - .5) * 160, my = sy - 70 - Math.random() * 90;
+      const delay = 180 + bi * 140 + i * 55;
+      const anim = f.animate([
+        { transform: `translate(${sx}px,${sy}px) scale(.3)`, opacity: 0 },
+        { transform: `translate(${mx}px,${my}px) scale(1.25)`, opacity: 1, offset: .35 },
+        { transform: `translate(${tx}px,${ty}px) scale(.7)`, opacity: 1 }
+      ], { duration: 760, delay, easing: 'ease-in-out', fill: 'both' });
+      flights.push(anim.finished.then(() => {
+        f.remove();
+        if (chip) { chip.classList.remove('adBump'); void chip.offsetWidth; chip.classList.add('adBump'); }
+        if (i % 2 === 0) SFX.coin();
+      }, () => f.remove()));
+    }
+  });
+  /* the purse counts up as the pieces land */
+  const before = { coin: SAVE.coins - (gain.coins || 0), treat: SAVE.treats - (gain.treats || 0) };
+  const t0 = performance.now() + 420, dur = 700;
+  const count = t => {
+    const k = clamp((t - t0) / dur, 0, 1);
+    if (gain.coins && $('#chipCoins .num')) $('#chipCoins .num').textContent = fmtPurse(Math.round(before.coin + gain.coins * k));
+    if (gain.treats && $('#chipTreats .num')) $('#chipTreats .num').textContent = fmtPurse(Math.round(before.treat + gain.treats * k));
+    if (k < 1) requestAnimationFrame(count);
+  };
+  requestAnimationFrame(count);
+  return Promise.all(flights).then(() => syncPurse());
 }
 /* ---------- the week's events, drawn (rules in 53-events.js) ---------- */
 function evLeftText() {
@@ -1967,8 +2141,8 @@ function openLevelIntro(n) {
     </div>` : ''}
     <div class="eyebrow">${T('lvl_boosters')}</div>
     <div class="preRow">${PRE_BOOSTERS.map(preTileHtml).join('')}</div>
-    ${retryAd ? `<button class="btn wide adLine" id="liAd">${IC.video}${T('ad_retry', { n: ADS.retryMoves })}</button>` : ''}
-    ${boostAd ? `<button class="btn sky wide adLine" id="liRocket">${IC.video}${T('ad_rocket')}</button>` : ''}
+    ${retryAd ? adCta('liAd', { moves: ADS.retryMoves }, T('ad_retry', { n: ADS.retryMoves })) : ''}
+    ${boostAd ? adCta('liRocket', { rocket: 1 }, T('ad_rocket')) : ''}
     <div class="row sheetFoot">
       <button class="btn ghost" id="liCancel">${T('cancel')}</button>
       <button class="btn primary" id="liGo">${IC.heart}${T('lvl_start')}</button>
@@ -1998,25 +2172,19 @@ function openLevelIntro(n) {
     lia.disabled = true;
     if (!await ADS.show('retry')) { lia.disabled = false; SFX.bad(); return; }
     adMoves = ADS.retryMoves;
-    SFX.coin();
-    lia.innerHTML = IC.plusmove + T('ad_retry_on', { n: adMoves });
-    lia.classList.add('got');
+    adPayoff(lia, { moves: adMoves }, { note: T('ad_retry_on', { n: adMoves }) });
   });
   const bindRocket = lr => lr.addEventListener('click', async () => {
     if (adRockets) return;
     lr.disabled = true;
     if (!await ADS.show('boost')) { lr.disabled = false; SFX.bad(); return; }
     adRockets = 1;
-    SFX.coin();
-    lr.disabled = false;
-    lr.innerHTML = IC.check + T('ad_rocket_on');
-    lr.classList.add('got');
+    adPayoff(lr, { rocket: 1 }, { note: T('ad_rocket_on') });
   });
   if ($('#liRocket', m.el)) bindRocket($('#liRocket', m.el));
   else if (boostWanted) ADS.later('boost', () => {
     if (!m.el.isConnected || $('#liRocket', m.el) || $('#liAd', m.el)) return;
-    const b = document.createElement('button');
-    b.className = 'btn sky wide adLine'; b.id = 'liRocket'; b.innerHTML = IC.video + T('ad_rocket');
+    const b = adCtaEl('liRocket', { rocket: 1 }, T('ad_rocket'));
     $('.sheetFoot', m.el).before(b);
     bindRocket(b);
   });
@@ -2053,21 +2221,28 @@ function openLevelIntro(n) {
 /* The coin purse: treats into coins, opened from the coin chip and from
    any purchase the player could not afford. A shortfall used to end in a
    toast saying so, which is a door with nothing behind it. */
+/* `over`: opened from the out-of-moves card when the coins fall short,
+   it queued behind a card that does not close by itself, and the tap on
+   "+5 moves, 500 coins" did nothing a player could see — the same bug
+   the treat store had and lost on 4 Oct 2026 (modal(), 00-util.js).
+   Found 26 Nov 2026 while putting the wallet on that card. */
 function coinPurse(need) {
   SFX.tap();
   track('purse_open', { need: need || 0 });
   const m = modal(`
     <span style="color:var(--accent-strong);width:48px;height:48px;align-self:center">${IC.coin}</span>
     <h2>${T('purse_t')}</h2>
+    ${walletHtml()}
     ${need ? `<p><b style="color:var(--accent-strong)">${T('purse_need', { n: fmt(need) })}</b></p>` : ''}
     <p style="color:var(--text-dim)">${T('purse_s')}</p>
     ${COIN_PURSES.map(p => `
       <div class="offer">
         <span class="ot"><b><span class="reward" style="color:var(--accent-strong)">${IC.coin}${fmt(p.coins)}</span>${p.best ? ' ★' : ''}</b><small>${locText(p)}</small></span>
-        <button class="btn sm" data-purse="${p.id}">${IC.treat}${p.treats}</button>
+        <button class="btn sm" data-purse="${p.id}" data-cost-treats="${p.treats}">${IC.treat}${p.treats}</button>
       </div>`).join('')}
     <button class="btn primary wide" id="puOk">${T('ok')}</button>
-  `);
+  `, { over: true });
+  syncWallets();
   $$('[data-purse]', m.el).forEach(b => b.addEventListener('click', () => {
     const p = COIN_PURSES.find(x => x.id === b.dataset.purse);
     if (SAVE.treats < p.treats) { SFX.bad(); m.close(); treatStore('coins', p.treats); return; }
@@ -2115,6 +2290,7 @@ function treatStore(why, need, done) {
   const m = modal(`
     <span style="color:var(--plum);width:48px;height:48px;align-self:center">${IC.treat}</span>
     <h2>${T('store_t')}</h2>
+    ${walletHtml()}
     ${reason ? `<p><b style="color:var(--accent-strong)">${reason}</b></p>` : ''}
     <p style="color:var(--text-dim)">${T('store_s')}</p>
     ${SAVE.starter && SAVE.starter.bought || !BILLING.prices[STARTER.sku] ? '' : `
@@ -2219,13 +2395,14 @@ function earnTreatsSheet(why, need, done) {
   const m = modal(`
     <span style="color:var(--plum);width:48px;height:48px;align-self:center">${IC.treat}</span>
     <h2>${T('earn_t')}</h2>
+    ${walletHtml()}
     ${reason ? `<p><b style="color:var(--accent-strong)">${reason}</b></p>` : ''}
     <p style="color:var(--text-dim)">${T('earn_s')}</p>
     ${line(IC.paw, T('earn_walk'))}
     ${line(IC.star, T('earn_star'))}
     ${line(IC.gift, T('earn_gift'))}
     ${j.fill ? line(IC.treat, T('earn_jar', { n: j.fill, c: JAR.cap })) : ''}
-    ${ADS.offer('treat') ? `<button class="btn wide" id="etAd">${T('ad_daily', { n: ADS.treatReward })}</button>` : ''}
+    ${ADS.offer('treat') ? adCta('etAd', { treats: ADS.treatReward }, T('ad_daily', { n: ADS.treatReward })) : ''}
     <button class="btn primary wide" id="etOk">${T('ok')}</button>
   `, { over: true, onClose: done });
   /* Listed under the ways to earn rather than above them, because it is
@@ -2237,9 +2414,9 @@ function earnTreatsSheet(why, need, done) {
     etAd.disabled = true;
     if (!await ADS.show('treat')) { etAd.disabled = false; SFX.bad(); return; }
     SAVE.treats += ADS.treatReward;
-    persist(true); syncPurse(); SFX.coin();
+    persist(true);
+    await adPayoff(etAd, { treats: ADS.treatReward });
     m.close();
-    toast(T('shop_bought', { item: T('earn_t') }), 'check');
   });
   $('#etOk', m.el).addEventListener('click', m.close);
 }
@@ -2286,7 +2463,7 @@ function noHeartsSheet() {
       <button class="btn ghost" id="nhWait">${T('lvl_wait')}</button>
       <button class="btn primary" id="nhBuy">${T('lvl_buy_hearts', { n: ECON.heartRefillTreats })}</button>
     </div>
-    ${ADS.offer('heart') ? `<button class="btn wide" id="nhAd">${IC.heart}${T('ad_heart')}</button>` : ''}
+    ${ADS.offer('heart') ? adCta('nhAd', { hearts: 1 }, T('ad_heart')) : ''}
     ${offer ? `<button class="btn wide" id="nhNotify" style="margin-top:4px">${T('nh_notify')}</button>` : ''}
     <button class="btn wide" id="nhNap" style="margin-top:4px">${IC.moon}${T('nap_hearts')}</button>
   `, { onClose: () => { if (tick) clearInterval(tick); onHeartArrived = () => { }; } });
@@ -2333,10 +2510,8 @@ function noHeartsSheet() {
     if (SAVE.hearts < HEART_MAX) SAVE.hearts++;
     if (SAVE.hearts >= HEART_MAX) SAVE.heartAt = now();
     persist(true);
-    SFX.coin();
-    syncPurse();
+    await adPayoff(nad, { hearts: 1 }, { note: T('lvl_heart_back') });
     m.close();
-    toast(T('lvl_heart_back'), 'heart');
   });
   $('#nhWait', m.el).addEventListener('click', m.close);
   $('#nhBuy', m.el).addEventListener('click', () => {
@@ -2521,7 +2696,7 @@ function showWin() {
     ${newBest && prevBest ? `<p style="color:var(--accent-strong)"><b>${T('win_new_best')}</b></p>`
       : prevBest ? `<p style="color:var(--text-dim)">${T('map_best', { n: fmt(prevBest) })}</p>` : ''}
     <div class="rewardRow">
-      <span class="reward" style="color:var(--accent-strong)">${IC.coin}+${coins}</span>
+      <span class="reward" id="wCoins" style="color:var(--accent-strong)">${IC.coin}<span class="num">+${coins}</span></span>
       ${treats ? `<span class="reward" style="color:var(--plum)">${IC.treat}+${treats}</span>` : ''}
       ${homeStars ? `<span class="reward homeStar"><span class="pstar" aria-hidden="true"></span>+${homeStars}</span>` : ''}
       <span class="reward" style="color:var(--sage)">${IC.paw}+${bondXp} ${T('win_bond')}</span>
@@ -2529,7 +2704,7 @@ function showWin() {
     ${homeStars ? `<p class="winHome">${T('win_home', { n: homeStars })}</p>` : ''}
     ${evOpen() && G.n > 0 ? (() => { const st = evState(); const nx = evCollectNext(st); return `<p class="winEvent">${T('ev_collect_t', { breed: breedName(evBreed(st.week)) })}: <b class="num">${Math.min(st.got, nx.need)} / ${nx.need}</b>${evRaceOn() && !st.raced ? ' · ' + T('ev_race_t') + ': <b class="num">' + st.run + ' / ' + EV_RACE.need + '</b>' : ''}</p>`; })() : ''}
     ${first ? '' : `<p style="color:var(--text-faint);font-size:var(--t-micro);margin-top:-4px">${T('win_replay')}</p>`}
-    ${first && coins > 0 && ADS.offer('double') ? `<button class="btn sky wide adLine" id="wDouble">${IC.video}${T('ad_double', { n: coins * 2 })}</button>` : ''}
+    ${first && coins > 0 && ADS.offer('double') ? adCta('wDouble', { coins: coins * 2, treats: 1 }, T('ad_double', { n: coins * 2 }), '×3') : ''}
     ${wonBadges.length ? `<div class="goalItem winBadges"><span class="rosette fam-${wonBadges[0].fam}">${IC[wonBadges[0].icon] || IC.crown}</span>
       <span class="t"><b>${T('win_badges', { names: wonBadges.map(badgeName).join(', ') })}</b></span>
       <span class="pill warn">${badgeCoins ? '+' + badgeCoins : ''}${badgeTreats ? ' +' + badgeTreats + IC.treat : ''}</span></div>` : ''}
@@ -2555,10 +2730,11 @@ function showWin() {
     SAVE.coins += coins * 2;
     SAVE.treats += 1;
     persist(true);
-    SFX.coin();
-    syncPurse();
-    wd.remove();
-    toast(T('purse_done', { n: fmt(coins * 2) }) + ' · ' + T('store_pack', { n: 1 }), 'coin');
+    /* the coins on the card itself go from what the level paid to three
+       times it, as the flying ones land there */
+    const wc = $('#wCoins', m.el);
+    adPayoff(wd, { coins: coins * 2, treats: 1 }, { to: { coin: wc } });
+    if (wc) countUp($('.num', wc), coins, coins * 3, 900, 420, v => '+' + fmt(v), () => wc.classList.add('adTripled'));
   });
   const wj = $('#wJar', m.el);
   if (wj) wj.addEventListener('click', () => { SFX.tap(); treatStore(); });
@@ -2665,7 +2841,7 @@ function chestModal(ch) {
       <span class="reward" style="color:var(--sage)">${IC[b.icon]}${goodName(b)}</span>
     </div>
     <p style="color:var(--text-dim)">${T('chest_next', { n: ECON.milestoneEvery })}</p>
-    ${ADS.offer('chest') ? `<button class="btn wide" id="chAd">${IC.video}${T('ad_twice')}</button>` : ''}
+    ${ADS.offer('chest') ? adCta('chAd', { coins: ch.coins, treats: ch.treats }, T('ad_twice'), '×2') : ''}
     <button class="btn primary wide" id="chOk">${T('ok')}</button>
   `);
   const cha = $('#chAd', m.el);
@@ -2673,9 +2849,8 @@ function chestModal(ch) {
     cha.disabled = true;
     if (!await ADS.show('chest')) { cha.disabled = false; SFX.bad(); return; }
     SAVE.coins += ch.coins; SAVE.treats += ch.treats;
-    persist(true); syncPurse(); SFX.coin();
-    cha.remove();
-    toast(T('ad_twice_done'), 'coin');
+    persist(true);
+    adPayoff(cha, { coins: ch.coins, treats: ch.treats }, { note: T('ad_twice_done') });
   });
   const cv = $('#chCv', m.el);
   const draw = (open, wob) => {
@@ -2801,12 +2976,13 @@ function showLose() {
       <span class="t"><b>${T('run_lost', { n: G.runAtRisk })}</b>${(G.extras || 0) < 2 && worthCarryingOn ? T('run_lost_keep') : ''}</span>
     </div>` : ''}
     ${!offered ? '' : `
+    ${walletHtml()}
     <div class="carryKeys">
-      <button class="btn primary big" id="lCoins">+${ECON.continueMoves} ${T('lose_moves')} <span class="price">${IC.coin}${coinPrice}</span></button>
-      <button class="btn plum big" id="lExtra">+${ECON.continueMoves} ${T('lose_moves')} <span class="price">${IC.treat}${price}</span></button>
+      <button class="btn primary big" id="lCoins" data-cost-coins="${coinPrice}">+${ECON.continueMoves} ${T('lose_moves')} <span class="price">${IC.coin}${coinPrice}</span></button>
+      <button class="btn plum big" id="lExtra" data-cost-treats="${price}">+${ECON.continueMoves} ${T('lose_moves')} <span class="price">${IC.treat}${price}</span></button>
     </div>
     <p class="carryNote" id="lExtraSub">${short2 ? T('lose_extra_short', { n: price, have: SAVE.treats }) : ''}</p>` + (!(G.extras || 0) && ADS.offer('carry') ? `
-    <button class="btn sky wide adLine" id="lAd">${IC.video}${T('ad_watch', { n: ECON.adMoves })} · ${T('ad_go')}</button>` : '')}
+    ${adCta('lAd', { moves: ECON.adMoves }, T('ad_watch', { n: ECON.adMoves }) + ' · ' + T('ad_go'))}` : '')}
     <div class="row">
       <button class="btn ghost" id="lMap">${T('to_map')}</button>
       <button class="btn${offered ? '' : ' primary'}" id="lRetry">${T('retry')}</button>
@@ -2814,6 +2990,7 @@ function showLose() {
   `, { dismissable: false });
   paintGoalIcons(m.el);
   paintArtCanvases(m.el);
+  syncWallets();
   const ex = $('#lExtra', m.el);
   if (ex) ex.addEventListener('click', () => {
     /* short of treats is the one moment the player actually wants the
@@ -2860,6 +3037,7 @@ function showLose() {
     const won = await ADS.show('carry');
     if (!won) { ad.disabled = false; SFX.bad(); return; }
     keepRun();
+    await adPayoff(ad, { moves: ECON.adMoves });
     m.close();
     G.extras = (G.extras || 0) + 1;
     G.over = false; G.busy = false;
@@ -2946,6 +3124,7 @@ function howToPlay() {
     <div class="howList">
       ${row(tile(SP.ROW, 0), T('how_row4'))}
       ${row(tile(SP.BOMB, 3), T('how_LT'))}
+      ${row(tile(SP.PAW, 2), T('how_sq'))}
       ${row(tile(SP.RAIN, 0), T('how_row5'))}
     </div>
     <div class="eyebrow">${T('how_pair')}</div>
@@ -2953,6 +3132,7 @@ function howToPlay() {
       ${row(pair(SP.ROW, SP.COL), T('how_rr'))}
       ${row(pair(SP.ROW, SP.BOMB), T('how_rb'))}
       ${row(pair(SP.BOMB, SP.BOMB), T('how_bb'))}
+      ${row(pair(SP.PAW, SP.ROW), T('how_pw'))}
       ${row(pair(SP.RAIN, SP.ROW), T('how_sr'))}
       ${row(pair(SP.RAIN, SP.RAIN), T('how_ss'))}
     </div>
@@ -3130,7 +3310,7 @@ function openDailyGift() {
     ${giftLadder(day)}
     <p class="ladderNote">${tom || T('daily_best_day')}</p>
     <p class="ladderMiss">${T('daily_miss')}</p>
-    ${(reward.coins || reward.treats) && ADS.offer('gift') ? `<button class="btn wide" id="dgAd">${IC.video}${T('ad_twice')}</button>` : ''}
+    ${(reward.coins || reward.treats) && ADS.offer('gift') ? adCta('dgAd', { coins: reward.coins || 0, treats: reward.treats || 0 }, T('ad_twice'), '×2') : ''}
     <button class="btn primary wide" id="dgOk">${T('daily_take')}</button>
   `, { dismissable: false });
   /* the same gift again for a video: the one moment every player who
@@ -3140,9 +3320,8 @@ function openDailyGift() {
     if (!await ADS.show('gift')) { dga.disabled = false; SFX.bad(); return; }
     SAVE.coins += reward.coins || 0;
     SAVE.treats += reward.treats || 0;
-    persist(true); syncPurse(); SFX.coin();
-    dga.remove();
-    toast(T('ad_twice_done'), 'coin');
+    persist(true);
+    adPayoff(dga, { coins: reward.coins || 0, treats: reward.treats || 0 }, { note: T('ad_twice_done') });
   });
   if ($('#dgAd', m.el)) bindGiftAd($('#dgAd', m.el));
   /* The gift opens at launch, which is before the first video has
@@ -3150,8 +3329,7 @@ function openDailyGift() {
      one is on its way, the button arrives with it. */
   else if (reward.coins || reward.treats) ADS.later('gift', () => {
     if (!m.el.isConnected || $('#dgAd', m.el)) return;
-    const b = document.createElement('button');
-    b.className = 'btn wide'; b.id = 'dgAd'; b.innerHTML = IC.video + T('ad_twice');
+    const b = adCtaEl('dgAd', { coins: reward.coins || 0, treats: reward.treats || 0 }, T('ad_twice'), '×2');
     $('#dgOk', m.el).before(b);
     bindGiftAd(b);
   });

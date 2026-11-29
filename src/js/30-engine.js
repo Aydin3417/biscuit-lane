@@ -110,6 +110,28 @@ function wouldMatch(B, r, c, t) {
   const g = (rr2, cc) => { const cell = openCell(B, rr2, cc); return cell && cell.tile ? cell.tile.type : -9; };
   if (g(r, c - 1) === t && g(r, c - 2) === t) return true;
   if (g(r - 1, c) === t && g(r - 2, c) === t) return true;
+  /* and the square (1.6): filled left to right and top down, the only
+     square a new tile can close is the one above and to its left. Without
+     this one board in ten was dealt with four of a kind already sitting
+     in a 2x2 — test/sim.js, "board starts with a match", 35 of 360 */
+  if (g(r - 1, c) === t && g(r, c - 1) === t && g(r - 1, c - 1) === t) return true;
+  return false;
+}
+/* Does the tile at (r, c) sit in any match: a line of three through it
+   either way, or one of the four squares it is a corner of. */
+function matchAt(B, r, c) {
+  const t0 = plainTile(B, r, c);
+  if (!t0) return false;
+  const same = (rr, cc) => { const t = plainTile(B, rr, cc); return !!t && t.type === t0.type; };
+  let h = 1, v = 1;
+  for (let k = c - 1; same(r, k); k--) h++;
+  for (let k = c + 1; same(r, k); k++) h++;
+  for (let k = r - 1; same(k, c); k--) v++;
+  for (let k = r + 1; same(k, c); k++) v++;
+  if (h >= 3 || v >= 3) return true;
+  for (const [dr, dc] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) {
+    if (same(r + dr, c) && same(r, c + dc) && same(r + dr, c + dc)) return true;
+  }
   return false;
 }
 /* A BOARD THAT ALWAYS HAS A MOVE.
@@ -159,12 +181,23 @@ function shuffleTypes(B) {
     const j = Math.floor(B.rng() * (i + 1));
     const t = list[i].type; list[i].type = list[j].type; list[j].type = t;
   }
-  /* clear accidental matches */
+  /* clear accidental matches: each group loses one tile to a colour that
+     makes no match where it stands. It used to take any other colour,
+     which with squares in the count often made the next match, and sixty
+     rounds of that sometimes ran out with the board still holding one. */
   let guard = 0;
   while (findMatches(B).length && guard++ < 60) {
     findMatches(B).forEach(g => {
-      const cell = B.cell[g.cells[0][0]][g.cells[0][1]];
-      if (cell.tile && cell.tile.type >= 0) cell.tile.type = (cell.tile.type + 1 + Math.floor(B.rng() * (B.types - 1))) % B.types;
+      const [r, c] = g.cells[Math.floor(B.rng() * g.cells.length)];
+      const cell = B.cell[r][c];
+      if (!cell.tile || cell.tile.type < 0 || cell.tile.sp !== SP.NONE) return;
+      const was = cell.tile.type, start = Math.floor(B.rng() * B.types);
+      for (let k = 0; k < B.types; k++) {
+        const t = (start + k) % B.types;
+        if (t === was) continue;
+        cell.tile.type = t;
+        if (!matchAt(B, r, c)) return;
+      }
     });
   }
 }
@@ -226,6 +259,23 @@ function findMatches(B) {
       r = Math.max(k, r + 1);
     }
   }
+  /* four of a kind in a square (1.6).
+
+     A 2x2 block is a match of its own, the way the genre has had it
+     since the square started making the piece that flies to the goal.
+     It holds no line of three, so nothing above ever saw it: the
+     player who lined up a square watched four of a kind sit there. Each
+     square is a run of its own here; two squares sharing a side merge
+     below into one group like any other runs that touch. */
+  for (let r = 0; r + 1 < B.h; r++) {
+    for (let c = 0; c + 1 < B.w; c++) {
+      const t0 = plainTile(B, r, c);
+      if (!t0) continue;
+      const a = plainTile(B, r, c + 1), b = plainTile(B, r + 1, c), d = plainTile(B, r + 1, c + 1);
+      if (!a || !b || !d || a.type !== t0.type || b.type !== t0.type || d.type !== t0.type) continue;
+      runs.push({ cells: [[r, c], [r, c + 1], [r + 1, c], [r + 1, c + 1]], dir: 'sq', type: t0.type, len: 2 });
+    }
+  }
   if (!runs.length) return [];
 
   /* merge runs that share a cell */
@@ -239,10 +289,11 @@ function findMatches(B) {
     });
     if (g === null) {
       g = groups.length;
-      groups.push({ cells: [], type: run.type, maxH: 0, maxV: 0, keys: new Set() });
+      groups.push({ cells: [], type: run.type, maxH: 0, maxV: 0, sq: false, keys: new Set() });
     }
     const G = groups[g];
-    if (run.dir === 'h') G.maxH = Math.max(G.maxH, run.len);
+    if (run.dir === 'sq') G.sq = true;
+    else if (run.dir === 'h') G.maxH = Math.max(G.maxH, run.len);
     else G.maxV = Math.max(G.maxV, run.len);
     run.cells.forEach(([r, c]) => {
       const key = r + ':' + c;
@@ -269,6 +320,7 @@ function findMatches(B) {
           type: acc.type,
           maxH: Math.max(acc.maxH, H.maxH),
           maxV: Math.max(acc.maxV, H.maxV),
+          sq: acc.sq || H.sq,
           keys: new Set([...acc.keys, ...H.keys])
         };
       }
@@ -283,7 +335,61 @@ function specialFor(group) {
   if (group.maxH >= 3 && group.maxV >= 3) return SP.BOMB;
   if (group.maxH === 4) return SP.ROW;
   if (group.maxV === 4) return SP.COL;
+  /* last: a square inside a longer shape makes the longer shape's piece */
+  if (group.sq) return SP.PAW;
   return SP.NONE;
+}
+
+/* Where a paw lands (1.6).
+
+   The paw clears the cross around itself and then pounces on one cell
+   somewhere else on the board — the cell that does the most for what
+   the level still wants. The game and the solver both ask this, so the
+   difficulty numbers count the same pounce the player watches.
+
+   What is wanted comes from B.wants, [[kind, arg], ...] for the goals
+   not yet met, which the game and the harness write before every move;
+   a board nobody wrote it on reads the level's goals instead. Ties go
+   to B.rng, so a seeded game lands in the same place twice. `skip`
+   is the cross the paw is already clearing: landing inside it would be
+   a pounce on nothing. */
+function pawTarget(B, skip) {
+  const wants = B.wants || ((B.def && B.def.goals) || []).map(g => [g[0], g[1]]);
+  const want = k => wants.some(w => w[0] === k);
+  const collect = new Set(wants.filter(w => w[0] === GK.COLLECT).map(w => w[1]));
+  let best = [], bestV = 0;
+  for (let r = 0; r < B.h; r++) {
+    for (let c = 0; c < B.w; c++) {
+      const cell = B.cell[r][c];
+      if (!cell || cell.hole || cell.mole > 0) continue;
+      if (skip && skip.has(r + ':' + c)) continue;
+      const t = cell.tile;
+      if (t && t.type === PUP) continue;
+      if (!t && !(cell.crate > 0)) continue;
+      let v = 1;
+      if (cell.crate > 0) v = want(GK.CRATE) ? 10 + (cell.crate === 1 ? 4 : 0) : 2;
+      else if (cell.ice > 0) v = 3;
+      else {
+        if (cell.mud > 0 && want(GK.MUD)) v += 10;
+        if (cell.mud > 0 && cell.bone && want(GK.BONE)) v += cell.mud === 1 ? 16 : 10;
+        if (cell.bram > 0 && want(GK.BRAMBLE)) v += 10;
+        if (cell.mouse && want(GK.MOUSE)) v += 12;
+        if (collect.has(t.type)) v += 6;
+        if (t.hungry > 0) v += t.hungry <= 3 ? 14 : 8;
+        if (want(GK.MOLE) && [[-1, 0], [1, 0], [0, -1], [0, 1]].some(([dr, dc]) => { const n = B.cell[r + dr] && B.cell[r + dr][c + dc]; return n && n.mole > 0; })) v += 9;
+        if (want(GK.RESCUE)) { const up = B.cell[r - 1] && B.cell[r - 1][c]; if (up && up.tile && up.tile.type === PUP) v += 9; }
+        if (t.sp !== SP.NONE) v += 2;
+      }
+      if (v > bestV) { bestV = v; best = [[r, c]]; }
+      else if (v === bestV) best.push([r, c]);
+    }
+  }
+  if (!best.length) return null;
+  return best[Math.floor(B.rng() * best.length)];
+}
+/* the cross a paw clears where it stands */
+function pawCross(r, c) {
+  return [[0, 0], [-1, 0], [1, 0], [0, -1], [0, 1]].map(([dr, dc]) => (r + dr) + ':' + (c + dc));
 }
 
 /* Where a run's new special is born: the swapped cell if it is in the

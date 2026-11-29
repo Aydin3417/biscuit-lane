@@ -885,6 +885,26 @@ const FX = {
       });
     }
   },
+  /* a paw in flight (1.6): an arc from where it set off to the cell it
+     lands on, drawn as a run of soft prints and sparks laid down over
+     the flight, and a ring where it lands. Scheduled, not simulated:
+     the arc has to arrive on the cell, wherever the wind would take it. */
+  pounce(x0, y0, x1, y1, s, col, ms) {
+    const steps = reduceMotion() ? 1 : 12;
+    const lift = Math.min(s * 2.6, Math.hypot(x1 - x0, y1 - y0) * .45 + s * .6);
+    for (let i = 1; i <= steps; i++) {
+      const k = i / steps;
+      setTimeout(() => {
+        const x = x0 + (x1 - x0) * k, y = y0 + (y1 - y0) * k - Math.sin(k * Math.PI) * lift;
+        emit(K.TRAIL, x, y, { col, r: s * .38, r2: s * .12, ttl: .32, add: true });
+        emit(K.STAR, x, y, { vx: rnd(-50, 50), vy: rnd(-50, 30), col: '#FFF2C4', r: s * .09, r2: 0, g: .1, drag: .08, vr: rnd(-8, 8), ttl: rnd(.25, .45), add: true });
+        if (i === steps) {
+          emit(K.GLOW, x1, y1, { col, r: s * .3, r2: s * 1.3, ttl: .32, add: true, a: .9 });
+          emit(K.RING, x1, y1, { col: RING_WHITE, r: s * .25, r2: s * 1.1, ttl: .36 });
+        }
+      }, Math.round((ms || 300) * k * .92));
+    }
+  },
   ring(x, y, r0, r1, col, ttl) {
     emit(K.RING, x, y, { col: col || rgba('#FFFFFF', .8), r: r0, r2: r1, ttl: ttl || .4 });
   },

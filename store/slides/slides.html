@@ -145,6 +145,40 @@ h1 em{ font-style:normal; -webkit-background-clip:text; background-clip:text; co
    headline grew; the card is full of animals already */
 .v2 .pet{ display:none; }
 
+/* ---------- 1.6: the first slide is a moment, with two true claims ----------
+
+   The laurels are the genre's way of saying "this is a good one" at the
+   size of a search result. They hold only things the build does — a
+   thousand fitted levels and a run past them, play without a connection
+   (README.md here, the claims table) — and nothing in them names Apple,
+   the App Store or any prize: an award the game has not won would be the
+   one sentence on the page that is not true. */
+.laurels{ display:flex; justify-content:center; gap:8px; margin-top:8px; }
+.laurel{ display:flex; align-items:center; gap:0; }
+.laurel svg{ display:block; width:40px; height:74px; }
+.laurel .lt{ display:flex; flex-direction:column; align-items:center; justify-content:center; min-width:92px; padding:0; text-align:center; }
+.laurel .lt .star{ font-style:normal; font-size:13px; line-height:1; margin-bottom:3px; }
+.laurel .lt b{ font:800 27px/1 "Grandstander",system-ui; white-space:nowrap; }
+.laurel .lt small{ font:800 10.5px/1.15 "Karla",system-ui; letter-spacing:1.6px; text-transform:uppercase; margin-top:4px; white-space:nowrap; }
+.deep .laurel{ color:#FFE9B4; } .deep .laurel .lt b{ color:#fff; }
+.light .laurel{ color:#B8731A; } .light .laurel .lt b{ color:var(--text); }
+.v2.hero .stage{ top:268px; }
+/* the second slide: two of the animals, big, standing on the card */
+.duo{ position:absolute; z-index:3; bottom:26px; left:0; right:0; display:flex; justify-content:space-between; align-items:flex-end; padding:0 8px; pointer-events:none; }
+.duo img{ display:block; width:158px; filter:drop-shadow(0 10px 14px rgba(70,45,20,.35)); }
+.duo img:last-child{ width:150px; }
+.pad .duo{ display:none; }
+/* on the iPad the animal on the frame sat on the line of copy; the laurels
+   come back at the iPad's size */
+.pad .pet{ display:none; }
+.pad .laurels{ margin-top:22px; gap:20px; }
+.pad .laurel svg{ width:62px; height:114px; }
+.pad .laurel .lt{ min-width:150px; }
+.pad .laurel .lt b{ font-size:44px; }
+.pad .laurel .lt small{ font-size:16px; letter-spacing:2.6px; margin-top:6px; }
+.pad .laurel .lt .star{ font-size:20px; }
+.pad.hero .sub{ display:none; }
+
 /* ---------- the iPad variant ---------- */
 .slide.pad{ width:1032px; height:1376px; }
 .pad .copy{ top:96px; padding:0 80px; }
@@ -172,15 +206,15 @@ h1 em{ font-style:normal; -webkit-background-clip:text; background-clip:text; co
    words that take the gradient. Every claim is something the store build
    does: see the honesty table in store/slides/README.md. */
 const SLIDES = [
-  { screen: 'board', bg: 'amber', tone: 'deep', pet: 'void', side: 'r', brand: true, focus: 60,
+  { screen: 'blast', bg: 'amber', tone: 'deep', pet: 'void', side: 'r', brand: true, focus: 205, zoom: 1.3, hero: true, laurels: true,
     en: { h: ['Match 3 with', '[[your own pets]]'], sub: 'The cats and dogs on the board are the ones you adopt and raise.' },
     tr: { h: ['[[Kendi hayvanlarınla]]', 'üçlü eşleştirme'], sub: 'Tahtadaki kediler ve köpekler, sahiplenip büyüttüğün dostların.' } },
+  { screen: 'room', bg: 'cream', tone: 'light', pet: 'marmalade', side: 'l', duo: ['void', 'beagle'],
+    en: { eyebrow: 'Adopt & raise', h: ['Adopt cats and dogs,', '[[watch them grow]]'], sub: 'Feed them, play, wash and tuck them in. A happy pet brings extra moves.' },
+    tr: { eyebrow: 'SAHİPLEN, BÜYÜT', h: ['Kedi, köpek sahiplen,', '[[büyümelerini izle]]'], sub: 'Besle, oyna, yıka, uyut. Mutlu bir dost tahtaya fazladan hamle getirir.' } },
   { screen: 'nap', bg: 'plum', tone: 'deep', pet: 'void', side: 'l',
     en: { eyebrow: 'Every day', h: ['A cosy logic puzzle,', '[[a new one daily]]'], sub: 'One sleeper on every cushion, none touching. No luck, no hearts — just you and the house going quiet.' },
     tr: { eyebrow: 'HER GÜN', h: ['Sakin bir mantık bulmacası,', '[[her gün yenisi]]'], sub: 'Her mindere bir uykucu, hiçbiri değmeden. Şans yok, kalp yok; sadece sen ve sessizleşen ev.' } },
-  { screen: 'room', bg: 'cream', tone: 'light', pet: 'marmalade', side: 'l',
-    en: { eyebrow: 'Adopt & raise', h: ['Adopt cats and dogs,', '[[watch them grow]]'], sub: 'Feed them, play, wash and tuck them in. A happy pet brings extra moves.' },
-    tr: { eyebrow: 'SAHİPLEN, BÜYÜT', h: ['Kedi, köpek sahiplen,', '[[büyümelerini izle]]'], sub: 'Besle, oyna, yıka, uyut. Mutlu bir dost tahtaya fazladan hamle getirir.' } },
   { screen: 'lane', bg: 'sage', tone: 'deep', pet: 'beagle', side: 'r',
     en: { eyebrow: 'Hundreds of levels', h: ['A puzzle lane that', '[[keeps on going]]'], sub: 'Mud, crates, brambles and baskets on boards of every shape, and hard levels that pay extra.' },
     tr: { eyebrow: 'YÜZLERCE BÖLÜM', h: ['Hiç bitmeyen bir', '[[bulmaca yolu]]'], sub: 'Her şekilde tahtada çamur, kasa, böğürtlen ve sepetler; fazladan ödüllü zor bölümler.' } },
@@ -198,6 +232,37 @@ const SLIDES = [
     tr: { eyebrow: 'ÇEVRİMDIŞI', h: ['Üç yıldız ve', '[[mutlu bir kedi]]'], sub: 'Hesap yok, internet gerekmez, ve hiçbir reklam bir bölümün ortasına girmez.' } }
 ];
 
+const LAURELS = {
+  en: [['1000+', 'levels'], ['Offline', 'play anywhere']],
+  tr: [['1000+', 'bölüm'], ['İnternetsiz', 'oynanır']],
+  es: [['1000+', 'niveles'], ['Sin red', 'juega donde sea']],
+  de: [['1000+', 'Level'], ['Offline', 'überall spielbar']],
+  fr: [['1000+', 'niveaux'], ['Hors ligne', 'joue partout']],
+  pt: [['1000+', 'fases'], ['Offline', 'jogue onde quiser']],
+  it: [['1000+', 'livelli'], ['Offline', 'gioca ovunque']]
+};
+/* one side of a wreath: a curved stem with pointed leaves in pairs,
+   outer and inner, larger towards the base, and one at the tip */
+function branch(flip) {
+  const P0 = [38, 80], P1 = [-10, 48], P2 = [22, 3];
+  const at = t => [(1 - t) * (1 - t) * P0[0] + 2 * (1 - t) * t * P1[0] + t * t * P2[0],
+                   (1 - t) * (1 - t) * P0[1] + 2 * (1 - t) * t * P1[1] + t * t * P2[1]];
+  const f = v => v.toFixed(1);
+  const leaf = (x, y, deg, k) =>
+    `<path d="M0 0 C ${f(4 * k)} ${f(-3.4 * k)}, ${f(10 * k)} ${f(-3.4 * k)}, ${f(14 * k)} 0 C ${f(10 * k)} ${f(3.4 * k)}, ${f(4 * k)} ${f(3.4 * k)}, 0 0 Z" transform="translate(${f(x)} ${f(y)}) rotate(${f(deg)})"/>`;
+  let g = `<path d="M${P0[0]} ${P0[1]} Q ${P1[0]} ${P1[1]} ${P2[0]} ${P2[1]}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>`;
+  const n = 8;
+  for (let i = 0; i < n; i++) {
+    const t = .1 + i * (.84 / (n - 1));
+    const [x, y] = at(t), [x2, y2] = at(Math.min(1, t + .01));
+    const tan = Math.atan2(y2 - y, x2 - x) * 180 / Math.PI;
+    const k = 1.3 - t * .4;
+    g += leaf(x, y, tan - 52, k) + leaf(x, y, tan + 48, k * .86);
+  }
+  g += leaf(P2[0], P2[1], -78, .8);
+  return `<svg viewBox="-4 0 46 84" fill="currentColor"${flip ? ' style="transform:scaleX(-1)"' : ''}>${g}</svg>`;
+}
+const laurel = ([big, small]) => `<div class="laurel">${branch(false)}<div class="lt"><i class="star">★</i><b>${esc(big)}</b><small>${esc(small)}</small></div>${branch(true)}</div>`;
 const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
 const mark = s => esc(s).replace(/\[\[(.+?)\]\]/g, '<em>$1</em>');
 const ICONS = c => `
@@ -210,7 +275,7 @@ function slide(i, lang, dev) {
   const meta = (window.RAW_META || {})[`${dev}-${lang}-${s.screen}`] || { top: '#FFFAF2', dark: false };
   const ink = meta.dark ? '#fff' : '#17120d';
   const el = document.createElement('section');
-  el.className = `slide ${s.tone}${dev === 'pad' ? ' pad' : ' v2'}`;
+  el.className = `slide ${s.tone}${dev === 'pad' ? ' pad' : ' v2'}${s.hero ? ' hero' : ''}`;
   el.id = `s${i + 1}`;
   el.innerHTML = `
     <div class="bg bg-${s.bg}"></div>
@@ -218,12 +283,14 @@ function slide(i, lang, dev) {
       ${s.brand ? `<div class="brand"><img src="raw/icon.png" alt=""><b>Pawtika</b></div>` : `<div class="eyebrow">${esc(t.eyebrow)}</div>`}
       <h1>${t.h.map(l => `<span>${mark(l)}</span>`).join('')}</h1>
       <p class="sub">${esc(t.sub)}</p>
+      ${s.laurels ? `<div class="laurels">${(LAURELS[lang] || LAURELS.en).map(laurel).join('')}</div>` : ''}
     </div>
+    ${s.duo ? `<div class="duo">${s.duo.map(p => `<img src="raw/pet-${p}.png" alt="">`).join('')}</div>` : ''}
     <div class="glow"></div>
     <div class="pet ${s.side}"><img src="raw/pet-${s.pet}.png" alt=""></div>
     <div class="stage"><div class="phone"><div class="screen">
       <div class="status" style="background:${meta.top};color:${ink}"><span>9:41</span><span class="r">${ICONS(ink)}</span></div>
-      <img class="shot" src="raw/${dev}-${lang}-${s.screen}.png" alt="" style="${dev === 'pad' ? '' : 'top:' + (-(s.focus || 0) * 408 / 393) + 'px'}">
+      <img class="shot" src="raw/${dev}-${lang}-${s.screen}.png" alt="" style="${dev === 'pad' ? '' : 'top:' + (-(s.focus || 0) * 408 / 393 * (s.zoom || 1)) + 'px' + (s.zoom ? ';width:' + s.zoom * 100 + '%;left:' + (-(s.zoom - 1) * 50) + '%' : '')}">
       <div class="island"></div>
       <div class="homebar"></div>
     </div></div></div>`;

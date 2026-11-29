@@ -242,6 +242,63 @@ const check = (cond, good, bad) => (cond ? ok : problems).push(cond ? good : bad
     'after two moves: ' + JSON.stringify(hungry.after2));
   check(hungry.fed === 15 && hungry.still === 0, 'matched in time, it costs nothing', 'moves ' + hungry.fed + ', still hungry ' + hungry.still);
 
+  /* 1.6: four in a square is a move, and it makes a paw */
+  const square = await run(`
+    __level({ n: 9201, w: 6, h: 6, types: 5, moves: 20, base: 999999, goals: [[GK.SCORE, 0, 999999]] });
+    __paint();
+    const B = G.B;
+    B.cell[2][1].tile.type = 0; B.cell[2][2].tile.type = 0; B.cell[3][1].tile.type = 0;
+    B.cell[3][2].tile.type = 1; B.cell[4][2].tile.type = 0;
+    const legal = allMoves(B).some(m => (m[0][0] === 3 && m[0][1] === 2 && m[1][0] === 4 && m[1][1] === 2));
+    const fired = [];
+    const real = specialKeys;
+    specialKeys = function (B2, r, c, sp, t) { fired.push(sp); return real(B2, r, c, sp, t); };
+    await tryMove([4, 2], [3, 2]);
+    specialKeys = real;
+    let paws = 0;
+    eachCell(B, x => { if (x.tile && x.tile.sp === SP.PAW) paws++; });
+    return { legal, moves: G.moves, paws, fired };
+  `);
+  check(square.legal, 'a swap that makes a 2x2 square is a legal move', 'allMoves did not offer the square');
+  check(square.moves === 19 && (square.paws === 1 || square.fired.includes(5)),
+    'the square is played and leaves a paw on the board',
+    'square move: ' + JSON.stringify(square));
+
+  /* a paw set off goes for the goal: the one patch of mud on the board,
+     far from where it stood */
+  const pounce = await run(`
+    __level({ n: 9202, w: 7, h: 7, types: 5, moves: 20, base: 999999, goals: [[GK.MUD, 0, 1]],
+      map: ['......m', '.......', '.......', '.......', '.......', '.......', '.......'] });
+    const m = __three(5, 0);
+    G.B.cell[5][1].tile.sp = SP.PAW;
+    const mud0 = G.B.cell[0][6].mud;
+    await tryMove(m[0], m[1]);
+    return { mud0, mud1: G.B.cell[0][6].mud, have: G.goals[0].have, won: __events.includes('goal') };
+  `);
+  check(pounce.mud0 === 1 && pounce.mud1 === 0 && pounce.have === 1,
+    'a paw in a match pounces on the only mud on the board, six cells away',
+    'paw pounce: ' + JSON.stringify(pounce));
+
+  /* a paw swapped onto a rocket carries it: the rocket fires where the
+     paw lands, not where it was */
+  const carry = await run(`
+    __events.length = 0;
+    __level({ n: 9203, w: 7, h: 7, types: 5, moves: 20, base: 999999, goals: [[GK.MUD, 0, 1]],
+      map: ['.......', '.......', '.......', '.......', '.......', '.......', 'm......'] });
+    __paint();
+    const B = G.B;
+    B.cell[1][5].tile.sp = SP.PAW; B.cell[1][6].tile.sp = SP.ROW;
+    const fired = [];
+    const real = specialKeys;
+    specialKeys = function (B2, r, c, sp, t) { fired.push([r, c, sp]); return real(B2, r, c, sp, t); };
+    await tryMove([1, 5], [1, 6]);
+    specialKeys = real;
+    return { fired, mud: B.cell[6][0].mud, moves: G.moves };
+  `);
+  check(carry.moves === 19 && carry.mud === 0 && carry.fired.some(f => f[0] === 6 && f[2] === 1),
+    'paw and rocket: the rocket fires along the row the paw lands on',
+    'paw + rocket: ' + JSON.stringify(carry));
+
   console.log('the rules, through the real game:');
   ok.forEach(s => console.log('  ok   ' + s));
   problems.forEach(s => console.log('  BAD  ' + s));

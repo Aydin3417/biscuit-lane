@@ -42,7 +42,7 @@ const read = f => fs.readFileSync(path.join(jsDir, f), 'utf8');
 
 const ctx = {
   console,
-  SP: { NONE: 0, ROW: 1, COL: 2, BOMB: 3, RAIN: 4 },
+  SP: { NONE: 0, ROW: 1, COL: 2, BOMB: 3, RAIN: 4, PAW: 5 },
   document: { createElement: () => ({ getContext: () => ({}) }) },
   window: { matchMedia: () => ({ matches: false }), devicePixelRatio: 1 },
   performance: { now: () => Date.now() },
@@ -63,21 +63,25 @@ const X = vm.runInContext(
   '   commonType, shuffleTypes, ensureMove, spreadBramble, brambleCount, BRAMBLE_EVERY, mulberry, GK, PUP, SP, PUPS_IN_PLAY,' +
   '   moleCount, moleTick, moleHit, MOLE_EVERY,' +
   '   crateOpens, boneDug, mouseTick, mousePlace, mouseCount, MICE_IN_PLAY, hungryTick, hungryPlace, hungryCount, HUNGRY_COST,' +
-'   targetClear, isGate, budgetFor, budgetRange, LEVELS, winRunGifts })', ctx);
+'   targetClear, isGate, budgetFor, budgetRange, LEVELS, winRunGifts, pawTarget, pawCross })', ctx);
 const {
   makeBoard, findMatches, specialFor, specialCell, settle, hasMove, allMoves, canSwap,
   swapTiles, eachCell, openCell, levelDef, starTargets, tilesOfType,
   commonType, shuffleTypes, ensureMove, spreadBramble, brambleCount, BRAMBLE_EVERY, mulberry, GK, PUP, SP, PUPS_IN_PLAY,
   moleCount, moleTick, moleHit,
-  crateOpens, boneDug, mouseTick, mousePlace, mouseCount, MICE_IN_PLAY, hungryTick, hungryPlace, hungryCount, HUNGRY_COST
+  crateOpens, boneDug, mouseTick, mousePlace, mouseCount, MICE_IN_PLAY, hungryTick, hungryPlace, hungryCount, HUNGRY_COST,
+  pawTarget, pawCross
 } = X;
+/* what the goals still want, written on the board for pawTarget the way
+   the game writes it at the start of every blast */
+const wantsOf = goals => goals.filter(g => g.have < g.need).map(g => [g.kind, g.arg]);
 
 /* ---------------- board copy ---------------- */
 let cloneSeq = 1;
 function cloneBoard(B) {
   const C = {
     w: B.w, h: B.h, types: B.types, def: B.def,
-    exits: B.exits, pupQueue: B.pupQueue || 0,
+    exits: B.exits, pupQueue: B.pupQueue || 0, wants: B.wants,
     rescueNeed: B.rescueNeed || 0, rescuedSoFar: B.rescuedSoFar || 0,
     rng: mulberry(cloneSeq++ * 2654435761 >>> 0),
     cell: []
@@ -150,10 +154,17 @@ function specialKeys(B, r, c, sp, type) {
     const tt = (type === undefined || type < 0) ? commonType(B) : type;
     tilesOfType(B, tt).forEach(([rr, cc]) => keys.push(rr + ':' + cc));
   }
+  else if (sp === SP.PAW) {
+    /* the cross now, the pounce a wave later, as blastWaves does it */
+    const cross = pawCross(r, c);
+    cross.forEach(k => keys.push(k));
+    const to = pawTarget(B, new Set(cross));
+    if (to) keys.late = [to[0] + ':' + to[1]];
+  }
   return keys;
 }
 function blast(B, keys, tally) {
-  let wave = Array.from(keys), guard = 0;
+  let wave = Array.from(keys), guard = 0, late = [];
   while (wave.length && guard++ < 24) {
     const out = { chain: [], collect: {}, mud: 0, crate: 0, bram: 0, mole: 0, moleHit: 0, bone: 0, mouse: 0, count: 0 };
     const touched = new Set();
@@ -162,8 +173,14 @@ function blast(B, keys, tally) {
     tally.mole += out.mole || 0; tally.moleHit += out.moleHit || 0; tally.count += out.count;
     tally.bone += out.bone || 0; tally.mouse += out.mouse || 0;
     for (const k in out.collect) tally.collect[k] = (tally.collect[k] || 0) + out.collect[k];
-    const next = [];
-    out.chain.forEach(s => specialKeys(B, s.r, s.c, s.sp, s.type).forEach(k => next.push(k)));
+    const next = late.slice();
+    late = [];
+    out.chain.forEach(s => {
+      const ks = specialKeys(B, s.r, s.c, s.sp, s.type);
+      ks.forEach(k => next.push(k));
+      if (ks.late) ks.late.forEach(k => late.push(k));
+    });
+    if (!next.length && late.length) { next.push(...late); late = []; }
     wave = next;
   }
 }
@@ -265,6 +282,7 @@ function scoreMove(goals, tally, scoreGain) {
   return v;
 }
 function bestMove(B, goals) {
+  B.wants = wantsOf(goals);
   const moves = allMoves(B);
   if (!moves.length) return null;
   let best = null, bestV = -1;
@@ -315,9 +333,21 @@ const POLICY = process.env.SOLVER === 'solver' ? 'solver' : 'human';
 
 function visibleKeys(B, r, c, sp, type) {
   if (sp === SP.RAIN) return specialKeys(B, r, c, sp, type < 0 ? undefined : type);
+  /* where a paw will land is on the screen before it goes: the cross and
+     the cell, together. Asking pawTarget spends a draw of B.rng, so the
+     board's own sequence is put back afterwards — a scan of sixty
+     candidate swaps must not reshuffle what falls in after the real one. */
+  if (sp === SP.PAW) {
+    const keep = B.rng;
+    B.rng = mulberry((r * 977 + c * 131 + 7) >>> 0);
+    const ks = specialKeys(B, r, c, sp, type);
+    B.rng = keep;
+    return ks.concat(ks.late || []);
+  }
   return specialKeys(B, r, c, sp, type);
 }
 function humanMove(B, goals) {
+  B.wants = wantsOf(goals);
   const moves = allMoves(B);
   if (!moves.length) return null;
   const wanted = {};

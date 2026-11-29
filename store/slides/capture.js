@@ -100,6 +100,61 @@ const LANGS = ASKED.length ? ASKED : ['en', 'tr'].concat(EXTRA);
 
 const SHOTS = [
   {
+    /* The first picture since 1.6: the moment a rocket meets a bomb, on
+       level 9's rounded board, with the board still full around it. The
+       set's old first slide was a board at rest, which in a search result
+       is a grid of small faces; what makes the genre's first picture work
+       is the burst. Taken when a dozen tiles are swelling rather than at
+       a fixed number of milliseconds, because a frame 20ms either side
+       is a board at rest or a board half empty. */
+    id: 'blast',
+    now: true,
+    go: async page => {
+      await page.evaluate(() => { BL.startLevel(9, { perks: [] }); BL.setScreen('game'); BL.layoutBoard(); });
+      await page.waitForTimeout(900);
+      await clear(page);
+      await settle(page);
+      await page.evaluate(() => {
+        const G = BL.game, B = G.B, SP = BL.SP;
+        G.busy = false; G.hint = null; G.hintT = 0;
+        G.score = Math.round((G.starTargets[0] + G.starTargets[1]) / 2);
+        G.goals.forEach(g => { g.have = Math.round(g.need * .6); });
+        G.charge = 70;
+        const mid = Math.floor(B.h / 2), cands = [];
+        for (let r = 1; r < B.h - 1; r++) for (let c = 1; c + 1 < B.w - 1; c++) {
+          const a = B.cell[r][c], b = B.cell[r][c + 1];
+          if (a.tile && b.tile && a.tile.type >= 0 && b.tile.type >= 0 && !a.ice && !b.ice) cands.push([Math.abs(r - mid) + Math.abs(c - B.w / 2), r, c]);
+        }
+        cands.sort((x, y) => x[0] - y[0]);
+        const [, r, c] = cands[0];
+        B.cell[r][c].tile.sp = SP.ROW; B.cell[r][c + 1].tile.sp = SP.BOMB;
+        BL.syncStars(); BL.syncGoals(); BL.syncHud();
+        window.__mv = [[r, c], [r, c + 1]];
+      });
+      await clear(page);
+      await page.waitForTimeout(400);
+      /* The iPad gets the board a moment before, with its specials waiting:
+         every frame of the blast photographed at 1032 wide caught the
+         refill falling through the cleared row, tiles drawn on top of
+         tiles, which reads as a broken screen rather than a burst. */
+      if (await page.evaluate(() => window.innerWidth > 700)) {
+        await page.evaluate(() => {
+          const B = BL.game.B, SP = BL.SP, [[r, c]] = window.__mv;
+          [[r + 2, c - 1, SP.PAW], [r - 2, c + 2, SP.COL]].forEach(([rr, cc, sp]) => { const x = B.cell[rr] && B.cell[rr][cc]; if (x && x.tile && x.tile.type >= 0) x.tile.sp = sp; });
+        });
+        await page.waitForTimeout(600);
+        return;
+      }
+      await page.evaluate(() => { BL.tryMove(window.__mv[0], window.__mv[1]); });
+      await page.waitForFunction(() => {
+        let n = 0;
+        BL.game.B.cell.forEach(row => row.forEach(x => { if (x.tile && x.tile.dying > .05) n++; }));
+        return n >= 12;
+      }, null, { timeout: 5000, polling: 'raf' }).catch(() => {});
+      await page.waitForTimeout(20);
+    }
+  },
+  {
     id: 'board',
     go: async page => {
       await page.evaluate(() => { BL.startLevel(8, { perks: [] }); BL.setScreen('game'); BL.layoutBoard(); });
@@ -267,10 +322,14 @@ async function pets(page) {
       for (const shot of SHOTS) {
         await clear(page);
         await shot.go(page);
-        await page.waitForTimeout(1000);
-        if (!shot.keepModal) await clear(page);
-        await page.waitForTimeout(200);
+        if (!shot.now) {
+          await page.waitForTimeout(1000);
+          if (!shot.keepModal) await clear(page);
+          await page.waitForTimeout(200);
+        }
         await page.screenshot({ path: path.join(OUT, `${dev.id}-${lang}-${shot.id}.png`) });
+        /* a shot taken mid-move leaves the move running into the next one */
+        if (shot.now) await page.waitForTimeout(2500);
         console.log(`${dev.id}-${lang}-${shot.id}`);
       }
       await ctx.close();

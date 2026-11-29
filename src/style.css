@@ -1594,3 +1594,127 @@ a.btn{ text-decoration:none; display:flex; align-items:center; justify-content:c
 .evTier.got{ opacity:.6; }
 .evTier.got .w{ text-decoration:line-through; }
 .winEvent{ font-size:var(--t-small); color:var(--text-dim); margin-top:-4px; }
+
+/* ---------- 1.6: a tablet is not a big phone ----------
+
+   On an iPad the game was a 468 x 936 phone drawn in the middle of the
+   screen: 820 x 1180 on an iPad Air in portrait put 57% of the glass
+   into beige margins, and the board's cells were 52px — smaller than on
+   an iPhone Pro Max, on a screen twice its size. The frame only filled
+   the screen below 540 wide or 900 tall, which a tablet in portrait is
+   neither, so it got the desktop browser's card.
+
+   A touch screen that big gets all of it now. The type grows with the
+   short side (16px at 700, 18.6 on an iPad Air, 20 from a 12.9-inch);
+   the board grows by itself, since layoutBoard measures what it is
+   given; and the reading column stays a reading column rather than a
+   line 1,000px long. A desktop browser keeps the card: there the
+   margins are a window, not wasted glass. `any-pointer`, not `pointer`:
+   an iPad with a trackpad attached reports its primary pointer as fine.
+
+   None of this reached an iPad until 1.6: the app was built for iPhone
+   only (TARGETED_DEVICE_FAMILY = 1), so iPadOS ran it as a scaled-up
+   iPhone. The project targets both now. */
+@media (any-pointer:coarse) and (min-width:600px) and (min-height:600px){
+  html{ font-size:clamp(16px, calc(100vmin / 44), 20px); }
+  .frame{ width:100vw; height:100dvh; border-radius:0; box-shadow:none; }
+  #homePad, #shopPad, #familyPad, .homeFoot{ width:100%; max-width:760px; margin-inline:auto; }
+  .sheet{ width:min(500px,100%); }
+  .chip{ padding:8px 12px 8px 8px; }
+  .chip svg{ width:22px; height:22px; }
+  .iconbtn svg{ width:24px; height:24px; }
+  .btn svg{ width:21px; height:21px; }
+}
+
+/* ---------- 1.6: the video button (adCta in 60-ui.js) ---------- */
+.adCta{
+  position:relative; overflow:hidden; isolation:isolate;
+  display:flex; align-items:center; gap:12px; width:100%; min-height:68px;
+  padding:9px 16px 9px 10px; border-radius:22px; text-align:left; color:#fff;
+  background:linear-gradient(170deg, #7FD2FF 0%, #3A9BF0 45%, #2A6FD6 100%);
+  box-shadow:inset 0 2px 0 rgba(255,255,255,.5), inset 0 -3px 0 rgba(10,40,110,.25),
+             0 5px 0 #1C4FA0, 0 14px 24px -10px rgba(30,80,170,.65);
+  transition:transform .12s cubic-bezier(.2,.8,.3,1), box-shadow .12s ease;
+  animation:adBreathe 2.4s ease-in-out infinite;
+}
+.adCta:active{ transform:translateY(4px); box-shadow:inset 0 2px 0 rgba(255,255,255,.4), 0 1px 0 #1C4FA0; animation:none; }
+.adCta[disabled]{ pointer-events:none; }
+.adPlay{
+  position:relative; flex:0 0 auto; width:50px; height:50px; border-radius:50%;
+  display:grid; place-items:center; color:#2A6FD6;
+  background:radial-gradient(circle at 35% 30%, #fff 0%, #E9F6FF 60%, #CFE8FF 100%);
+  box-shadow:0 3px 0 rgba(15,55,130,.35), inset 0 -2px 0 rgba(42,111,214,.18);
+}
+.adPlay svg{ width:30px; height:30px; }
+.adPlay::after{
+  content:""; position:absolute; inset:-5px; border-radius:50%;
+  border:3px solid rgba(255,255,255,.75); animation:adRing 1.6s ease-out infinite;
+}
+.adBody{ flex:1 1 auto; min-width:0; display:flex; flex-direction:column; gap:1px; }
+.adGain{ display:flex; flex-wrap:wrap; align-items:center; gap:4px 12px; }
+.adGain .g, .adPop .g{ display:inline-flex; align-items:center; gap:4px; }
+.adGain svg{ width:28px; height:28px; filter:drop-shadow(0 2px 0 rgba(10,40,110,.35)); }
+.adGain b{ font:900 1.625rem/1 "Grandstander",sans-serif; letter-spacing:-.01em;
+  text-shadow:0 2px 0 rgba(10,40,110,.45); }
+.adBody small{ font:800 var(--t-micro)/1.2 "Karla",sans-serif; letter-spacing:.02em; color:rgba(255,255,255,.92); }
+.g.coin svg{ color:#FFD23F; } .g.treat svg{ color:#FFFFFF; } .g.heart svg{ color:#FF8FA6; }
+.g.move svg, .g.rocket svg{ color:#FFF3B8; }
+.adTag{
+  flex:0 0 auto; align-self:center; padding:6px 10px; border-radius:14px; transform:rotate(6deg);
+  font:900 1.375rem/1 "Grandstander",sans-serif; color:#7A3E00;
+  background:linear-gradient(#FFE680, #FFB627); box-shadow:0 3px 0 #C77C00, 0 6px 12px -4px rgba(0,0,0,.35);
+  animation:adTagWob 2.4s ease-in-out infinite;
+}
+.adShine{
+  position:absolute; inset:0; z-index:-1; pointer-events:none;
+  background:linear-gradient(105deg, transparent 30%, rgba(255,255,255,.55) 45%, transparent 60%);
+  transform:translateX(-120%); animation:adShine 2.8s ease-in-out infinite 1s;
+}
+/* watched: the button becomes the receipt */
+.adCta.paid{ animation:adPaid .5s cubic-bezier(.2,1.6,.4,1);
+  background:linear-gradient(170deg, #9BE86A 0%, #4CB233 60%, #3A9A26 100%);
+  box-shadow:inset 0 2px 0 rgba(255,255,255,.5), 0 5px 0 var(--go-lip), 0 14px 24px -10px rgba(47,134,30,.6); }
+.adCta.paid .adPlay{ color:var(--go-2); }
+.adCta.paid .adPlay::after, .adCta.paid .adShine, .adCta.paid .adTag{ animation:none; }
+.adCta.paid .adShine{ display:none; }
+
+/* the prize above the button, the sparks, and what flies home */
+.adPop{ position:fixed; z-index:9999; pointer-events:none; display:flex; gap:14px;
+  transform:translate(-50%,-100%); animation:adPopUp 1.4s cubic-bezier(.2,1.3,.4,1) forwards; }
+.adPop svg{ width:40px; height:40px; filter:drop-shadow(0 3px 0 rgba(0,0,0,.2)); }
+.adPop b{ font:900 2.75rem/1 "Grandstander",sans-serif; color:#fff; -webkit-text-stroke:2px #2A6FD6; paint-order:stroke fill;
+  text-shadow:0 4px 0 #1C4FA0, 0 10px 20px rgba(0,0,0,.25); }
+.adSpark{ position:fixed; z-index:9998; width:10px; height:10px; margin:-5px 0 0 -5px; border-radius:50%;
+  background:var(--hue); pointer-events:none; box-shadow:0 0 10px var(--hue); animation:adSpark .75s ease-out forwards; }
+.adFly{ position:fixed; left:0; top:0; z-index:9999; width:30px; height:30px; margin:-15px 0 0 -15px; pointer-events:none;
+  filter:drop-shadow(0 3px 2px rgba(0,0,0,.25)); }
+.adFly svg{ width:100%; height:100%; }
+.adFly.coin{ color:#FFC21F; } .adFly.treat{ color:var(--plum); } .adFly.heart{ color:var(--rose); } .adFly.move{ color:var(--accent); }
+.adBump{ animation:adBump .28s cubic-bezier(.2,1.8,.4,1); }
+.reward.adTripled{ animation:adPaid .5s cubic-bezier(.2,1.6,.4,1); box-shadow:0 0 0 3px #FFD23F, 0 0 18px rgba(255,200,40,.6); }
+@keyframes adBreathe{ 0%,100%{ transform:scale(1); } 50%{ transform:scale(1.025); } }
+@keyframes adRing{ 0%{ transform:scale(.85); opacity:.9; } 100%{ transform:scale(1.35); opacity:0; } }
+@keyframes adShine{ 0%{ transform:translateX(-120%); } 45%,100%{ transform:translateX(120%); } }
+@keyframes adTagWob{ 0%,100%{ transform:rotate(6deg) scale(1); } 50%{ transform:rotate(-3deg) scale(1.08); } }
+@keyframes adPaid{ 0%{ transform:scale(.9); } 60%{ transform:scale(1.06); } 100%{ transform:scale(1); } }
+@keyframes adPopUp{ 0%{ opacity:0; transform:translate(-50%,-60%) scale(.3); } 25%{ opacity:1; transform:translate(-50%,-110%) scale(1.15); }
+  70%{ opacity:1; transform:translate(-50%,-150%) scale(1); } 100%{ opacity:0; transform:translate(-50%,-190%) scale(.95); } }
+@keyframes adSpark{ 0%{ transform:translate(0,0) scale(1.2); opacity:1; } 100%{ transform:translate(var(--dx),var(--dy)) scale(.2); opacity:0; } }
+@keyframes adBump{ 0%{ transform:scale(1); } 50%{ transform:scale(1.22); } 100%{ transform:scale(1); } }
+/* in the shop's free card the button sits beside the words, not under them */
+.freeCard .adCta{ width:auto; flex:0 0 auto; min-height:58px; padding-right:14px; }
+.freeCard .adCta .adPlay{ width:40px; height:40px; } .freeCard .adCta .adPlay svg{ width:24px; height:24px; }
+.freeCard .adCta .adBody small{ display:none; }
+@media (prefers-reduced-motion: reduce){
+  .adCta, .adPlay::after, .adShine, .adTag{ animation:none !important; }
+}
+
+/* ---------- 1.6: the wallet on cards that ask for money (walletHtml) ---------- */
+.wallet{ display:flex; align-items:center; justify-content:center; gap:8px; flex-wrap:wrap; }
+.wallet .wl{ font:800 var(--t-micro)/1 "Karla",sans-serif; letter-spacing:.06em; text-transform:uppercase; color:var(--text-dim); }
+.wallet .w{ display:inline-flex; align-items:center; gap:5px; padding:6px 12px 6px 8px; border-radius:999px;
+  background:var(--surface-2); box-shadow:inset 0 0 0 1.5px var(--line); }
+.wallet .w svg{ width:20px; height:20px; }
+.wallet .w b{ font:900 1.0625rem/1 "Grandstander",sans-serif; color:var(--text); }
+.wallet .w.coin svg{ color:var(--accent); } .wallet .w.treat svg{ color:var(--plum); }
+.btn.short .price{ opacity:.55; }
