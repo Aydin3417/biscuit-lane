@@ -697,3 +697,9 @@ The other five languages' text is in store/l10n/<lang>.json.
 • +5 hamle teklifinde altının ve kemiğin artık hemen görünüyor.
 • Tüm bölümler yeni taşa göre yeniden dengelendi.
 ```
+
+1.6.0 went for review on 29 Nov 2026: build 202611291938 (tag ios-16),
+Game Center ticked on the version as for 1.5, what's new in all eight
+localisations (en-GB the same as en-US), and in seven of them 8 screenshots
+each at 6.9", 6.3" and, new, iPad 13" (168, put in through the iris API
+from the signed-in page; en-GB has none of its own, as before).

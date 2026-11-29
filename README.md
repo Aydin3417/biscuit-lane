@@ -5136,7 +5136,7 @@ said bring all of it.
 - **Who comes back**: `server/supabase/migrations/20261124000000_retention.sql`
   adds `v_first_days` and `v_first_days_daily` (run 24 Nov; a hand-made `v_retention` with d1/d3/d7/d14/d30 cohorts was already there and is left alone).
 
-## 1.6 (not yet released): the iPad, the video button, and the paw
+## 1.6.0, submitted 29 Nov 2026: the iPad, the video button, and the paw
 
 Asked on 25 Nov 2026: make the game look right on an iPad, find out
 which pieces the genre has that this game does not, and make the video
