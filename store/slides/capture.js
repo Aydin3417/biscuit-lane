@@ -127,7 +127,11 @@ const SHOTS = [
         }
         cands.sort((x, y) => x[0] - y[0]);
         const [, r, c] = cands[0];
-        B.cell[r][c].tile.sp = SP.ROW; B.cell[r][c + 1].tile.sp = SP.BOMB;
+        /* two rockets, not a rocket and a bomb: the bomb's three rows and
+           three columns emptied a third of the board before the frame was
+           taken, and in a search result that read as a board with a hole
+           in it. Two rockets take one row and one column. */
+        B.cell[r][c].tile.sp = SP.ROW; B.cell[r][c + 1].tile.sp = SP.COL;
         BL.syncStars(); BL.syncGoals(); BL.syncHud();
         window.__mv = [[r, c], [r, c + 1]];
       });
@@ -149,7 +153,7 @@ const SHOTS = [
       await page.waitForFunction(() => {
         let n = 0;
         BL.game.B.cell.forEach(row => row.forEach(x => { if (x.tile && x.tile.dying > .05) n++; }));
-        return n >= 12;
+        return n >= 8;
       }, null, { timeout: 5000, polling: 'raf' }).catch(() => {});
       await page.waitForTimeout(20);
     }
@@ -179,6 +183,29 @@ const SHOTS = [
   {
     id: 'room',
     go: async page => { await page.evaluate(() => { BL.setScreen('home'); BL.renderHome(); }); }
+  },
+  {
+    /* The second slide since 1.6.1: the room alone, drawn taller, with
+       the house jobs, the Play strip and the tab bar out of the picture.
+       The whole home screen at search-result size was a room above a
+       pile of cards, and the animals laid over the cards cut their words
+       in half. The room's own drawing is untouched; it is given more
+       height than the home screen can spare. */
+    id: 'roomtall',
+    go: async page => {
+      await page.evaluate(() => { BL.setScreen('home'); BL.renderHome(); });
+      await page.waitForTimeout(500);
+      await page.evaluate(() => {
+        document.querySelectorAll('#scr-home .scroller, #homeFoot, .tabbar, nav, #moodBubble').forEach(e => { e.style.display = 'none'; });
+        const cv = document.getElementById('room');
+        const wrap = cv.parentElement;
+        wrap.style.flex = '1 1 auto';
+        const R = BL.room, w = wrap.clientWidth;
+        const h = Math.round(Math.min(w * 1.1, window.innerHeight * .62));
+        R.w = w; R.h = h; R.ctx = BL.fitCanvas(cv, w, h);
+      });
+      await page.waitForTimeout(1200);
+    }
   },
   {
     id: 'lane',

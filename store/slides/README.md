@@ -21,16 +21,16 @@ python store/slides/render.py
 
 | # | Headline (EN) | Headline (TR) | Screen shown |
 |---|---|---|---|
-| 1 | Match 3 with **your own pets** | **Kendi hayvanlarınla** üçlü eşleştirme | Level 9 the instant a rocket meets a bomb, shown 1.3x so the faces read at search size; two laurels: 1000+ levels, plays offline |
-| 2 | Adopt cats and dogs, **watch them grow** | Kedi, köpek sahiplen, **büyümelerini izle** | The room, with two of the animals drawn large standing on the card |
-| 3 | A cosy logic puzzle, **a new one daily** | Sakin bir mantık bulmacası, **her gün yenisi** | Nap time, a board two-thirds put to bed |
+| 1 | Match 3 with **your own pets** | **Kendi hayvanlarınla** üçlü eşleştirme | Level 9 the instant two rockets cross, the board still full, shown 1.3x; two laurels: 1000+ levels, plays offline |
+| 2 | Adopt cats and dogs, **watch them grow** | Kedi, köpek sahiplen, **büyümelerini izle** | The room alone, drawn taller (no house jobs, no tab bar), two more animals standing under it |
+| 3 | Pick who comes **home with you** | Eve kim gelecek, **sen seç** | The breed picker: six animals, which at search size is six faces |
 | 4 | A puzzle lane that **keeps on going** | Hiç bitmeyen bir **bulmaca yolu** | The map around level 34, where the next hard levels show their flame |
-| 5 | Pick who comes **home with you** | Eve kim gelecek, **sen seç** | The breed picker from the first launch |
+| 5 | A cosy logic puzzle, **a new one daily** | Sakin bir mantık bulmacası, **her gün yenisi** | Nap time, a board two-thirds put to bed |
 | 6 | Decorate a **cozy** room for them | Onlara **sıcacık** bir oda döşe | The shop's furniture shelf |
 | 7 | **A gift on the step,** a walk to take | **Her gün bir hediye,** her gün yeni bölüm | The daily basket and its seven-day ladder |
 | 8 | Three stars and **one happy cat** | Üç yıldız ve **mutlu bir kedi** | The win card |
 
-Since 1.6 the first slide is a moment rather than a board at rest — in a search result the old one was a grid of small faces — and the room with its animals large is second. Nap time moved to third and stays in the three a search result shows; it was second from 1.3.0: the cat logic puzzle is what the chart's top free game was being found by, and the second picture is the last one most people see. The first, third and fourth carry the words of the store name and subtitle (match 3, pets, adopt, cats, dogs, puzzle), because those are the three the search results show and the App Store reads the text in them.
+Since 1.6.1 (1 Dec 2026) the three a search result shows are the burst, the room without its menus, and the six animals; nap time moved to fifth, because to somebody searching "cat game" in Brazil a pastel logic grid in third place said nothing about the game they were looking for. Since 1.6 the first slide is a moment rather than a board at rest — in a search result the old one was a grid of small faces — and the room with its animals large is second. Nap time moved to third and stays in the three a search result shows; it was second from 1.3.0: the cat logic puzzle is what the chart's top free game was being found by, and the second picture is the last one most people see. The first, third and fourth carry the words of the store name and subtitle (match 3, pets, adopt, cats, dogs, puzzle), because those are the three the search results show and the App Store reads the text in them.
 
 ## Every claim, against the build
 
