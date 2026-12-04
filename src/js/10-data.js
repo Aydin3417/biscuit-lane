@@ -517,7 +517,12 @@ function backendCall(fn, body) {
   return fetch(BACKEND.url.replace(/\/$/, '') + '/functions/v1/' + fn, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', apikey: BACKEND.key, Authorization: 'Bearer ' + BACKEND.key },
-    body: JSON.stringify(body)
+    body: JSON.stringify(body),
+    /* the telemetry batch is sent as the app goes to the background, and
+       a request the page has not finished can be dropped when iOS
+       suspends it; keepalive lets it outlive the page (64 KB cap, and a
+       batch of 120 events is well under it) */
+    keepalive: fn === 'track'
   });
 }
 /* 'ios', 'android' or 'web' — for the few things that differ by store */
@@ -1378,7 +1383,28 @@ const LEVELS = [
      boosters, no perks and no stage moves, and has just been asked to
      name an animal. The first three carry a real cushion; the curve
      descends from level 4, where it already did. */
-  { n: 1, w: 7, h: 7, types: 5, moves: 27, goals: [[GK.COLLECT, 0, 34]], base: 10700, want: 0.97, tut: 'swap' },
+  /* LEVEL ONE WAS WHERE HALF THE GAME'S PLAYERS LEFT IT.
+
+     Measured on 4 Dec 2026 from the live events: of 19 iOS players who
+     started level 1, 9 finished it, and of those 9, 5 went on to reach
+     level 10. The first level took a median 106 seconds to clear: 27
+     moves (29 with the pet's perk) to collect 34 faces, every one of
+     them a plain three, the first rocket two levels away. The bot in
+     tools/firstrun.js clears it in 24 seconds, which is why nothing here
+     ever noticed.
+
+     Now it is 15 moves for 12, on a board laid out by hand (`deal`,
+     makeBoard). The hint's first move is a four, the four makes a rocket,
+     and the hint's second move sets the rocket off; on the refill that
+     follows, the hint makes a rainbow and a bomb. Followed move for move
+     it is cleared in six. Played by the scratch harness 300 times:
+     a player who goes after the goal clears it 99% of the time in a
+     median 6 moves, one who swaps at random 87%, against 95% and 62%
+     for the old board at 20 and 23 moves. */
+  {
+    n: 1, w: 7, h: 7, types: 5, moves: 15, goals: [[GK.COLLECT, 0, 12]], base: 8000, want: 0.99, tut: 'swap',
+    deal: ['3412341', '2143012', '4320234', '0020130', '3102041', '1431203', '1234123']
+  },
   { n: 2, w: 7, h: 7, types: 5, moves: 24, goals: [[GK.COLLECT, 3, 33], [GK.COLLECT, 1, 28]], base: 10700, want: 0.95 },
   /* A score goal is the one kind of level a person cannot plan: nothing
      on the board says which swap is worth more, so the only strategy is

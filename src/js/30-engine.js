@@ -77,6 +77,19 @@ function makeBoard(def, seed) {
   B.bramStart = 0;
   eachCell(B, cell => { if (cell.bram > 0) B.bramStart++; });
   fillBoard(B);
+  /* A board laid out by hand (level 1 since 1.6.1): a row of digits per
+     row, one tile type each, '.' for a tile left to the dealer. Laid over
+     the dealt board rather than instead of it, so everything fillBoard
+     sets up on a tile stays as it was; test/game-rules.js holds the one
+     there is to a board with no match on it and a four waiting. */
+  if (def.deal) {
+    def.deal.forEach((line, r) => {
+      for (let c = 0; c < line.length; c++) {
+        const t = +line[c], cell = B.cell[r] && B.cell[r][c];
+        if (line[c] !== '.' && cell && cell.tile && t < B.types) cell.tile.type = t;
+      }
+    });
+  }
   return B;
 }
 

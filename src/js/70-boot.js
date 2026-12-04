@@ -326,6 +326,16 @@ function boot() {
          whether the hearts are empty, whether today's walk went untaken
          — is settled and will not change until they come back. */
       NOTIFY.sync();
+      /* Where they were when they put it down (1.6.1). Until this the
+         last thing a player who left mid-level sent was level_start, so
+         "gave up on move 3" and "gave up one tile short" looked the
+         same: half of level 1's players left that way and the events
+         could not say where. */
+      if (SCREEN === 'game' && G.B && !G.over) {
+        const need = G.goals.reduce((s, g) => s + g.need, 0) || 1;
+        const have = G.goals.reduce((s, g) => s + Math.min(g.have, g.need), 0);
+        track('level_hide', { n: G.n, made: G.made || 0, left: G.moves, prog: have / need, sec: Math.round((now() - G.startedAt) / 1000) });
+      } else track('hide', { scr: SCREEN });
       /* the one moment a batch is worth sending: the player has
          stopped, so nothing is competing for the frame */
       TRACK.flush();

@@ -671,6 +671,27 @@ not automated.
    allows two active ones per account), four commands, then `BACKEND` in
    `src/js/10-data.js`.
 
+## What's new — 1.6.1
+
+A new level 1 (README, "1.6.1"). Screenshots unchanged from 1.6.0. The
+other five languages' text is in store/l10n/<lang>.json.
+
+**English**
+
+```
+• A new first level: shorter, and your very first move makes a rocket.
+• A clearer start: the hand shows the move, and no text covers the board.
+• Small fixes.
+```
+
+**Türkçe**
+
+```
+• Yepyeni ilk bölüm: daha kısa, ilk hamlende roket yapıyorsun.
+• Daha net bir başlangıç: el hamleyi gösteriyor, tahtanın üstünü yazı kapatmıyor.
+• Küçük düzeltmeler.
+```
+
 ## What's new — 1.6.0
 
 Submitted with new screenshots in every localisation (store/slides: the

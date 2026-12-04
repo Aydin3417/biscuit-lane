@@ -3566,9 +3566,18 @@ function maybeTutorial(def) {
      something on the rail worth pointing at. And no level opens with
      more than one card — a mechanic introduced on this board comes first,
      anything else keeps until the next. */
+  /* And the line went too (1.6.1). It was a toast, and toasts sit at the
+     foot of the screen, which on a phone is the board's bottom two rows:
+     for four and a half seconds it covered the tiles the hand was
+     pointing at. The hand now works alone, and the words come only to
+     somebody who has watched it for six seconds and not moved. */
   if (!SAVE.seen.swap) {
     SAVE.seen.swap = 1; persist();
-    setTimeout(() => { nudgeHint(); toast(T('tut_swap') + ' ' + T('tut_match'), null, 4500); }, 520);
+    const ep = G.epoch;
+    setTimeout(nudgeHint, 520);
+    setTimeout(() => {
+      if (G.epoch === ep && !G.made && !G.over && SCREEN === 'game') toast(T('tut_swap') + ' ' + T('tut_match'), null, 4500);
+    }, 6500);
     return;
   }
   if (def.tut === 'special' && !SAVE.seen.special) steps.push({ k: 'special', text: T('tut_special') });

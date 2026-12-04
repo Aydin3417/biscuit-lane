@@ -299,6 +299,36 @@ const check = (cond, good, bad) => (cond ? ok : problems).push(cond ? good : bad
     'paw and rocket: the rocket fires along the row the paw lands on',
     'paw + rocket: ' + JSON.stringify(carry));
 
+  /* Level 1 is laid out by hand (10-data.js, 1.6.1): nothing on it
+     matches before the first move, the hint's first move is a four that
+     makes a rocket, its second sets the rocket off, and the hint followed
+     move for move clears it with moves to spare. If a change to the
+     dealer, the matcher or the hint moves any of that, the first minute
+     of the game has changed and this says so. */
+  const first = await run(`
+    levelDef = __levelDef;
+    startLevel(1, {}); G.busy = false;
+    const out = { startMatches: findMatches(G.B).length, moves0: G.moves, steps: [] };
+    for (let i = 0; i < 20 && !G.over; i++) {
+      const h = bestHint(); if (!h) break;
+      const fired = []; const real = specialKeys;
+      specialKeys = function (B2, r, c, sp, t) { fired.push(sp); return real(B2, r, c, sp, t); };
+      await tryMove(h[0], h[1]);
+      specialKeys = real;
+      let made = 0; eachCell(G.B, cell => { if (cell.tile && (cell.tile.sp === SP.ROW || cell.tile.sp === SP.COL)) made++; });
+      out.steps.push({ rockets: made, fired: fired.slice() });
+    }
+    out.won = goalsMet(); out.left = G.moves;
+    return out;
+  `);
+  check(first.startMatches === 0, 'level 1 is dealt with nothing matching', 'level 1 starts with ' + first.startMatches + ' match(es)');
+  check(first.steps[0] && first.steps[0].rockets === 1 && first.steps[1] && first.steps[1].fired.some(sp => sp === 1 || sp === 2),
+    'level 1: the hint\'s first move makes a rocket and its second fires it',
+    'level 1 opening went ' + JSON.stringify(first.steps.slice(0, 2)));
+  check(first.won && first.steps.length <= 8,
+    'level 1, the hint followed, is cleared in ' + first.steps.length + ' moves',
+    'level 1 by the hint: won=' + first.won + ' in ' + first.steps.length + ' moves, ' + first.left + ' left');
+
   console.log('the rules, through the real game:');
   ok.forEach(s => console.log('  ok   ' + s));
   problems.forEach(s => console.log('  BAD  ' + s));

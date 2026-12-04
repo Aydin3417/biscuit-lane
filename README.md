@@ -5214,3 +5214,42 @@ three seed families they all clear, five of them under their target, so
 those five (and lane level 55) were set by hand and the ceiling moved
 to what was measured (13-run-fit.js, sim.js). With both in, all 1000
 levels replayed at 45.9% cleared against 46.9% before the paw.
+
+## 1.6.1, 4 Dec 2026: level 1 was where half the players left
+
+Asked on 4 Dec 2026, after the first paid installs from Brazil and
+Mexico: why do people open the game and leave?
+
+**The events said where.** Every iOS install since 30 Oct, the test
+installs left out: 27 installs, 19 started level 1, 9 cleared it, 7
+cleared level 3, 6 level 5, 5 level 10. Past level 1 almost everybody
+stays; level 1 itself lost half. It took a median 106 seconds to clear:
+27 moves (29 with the pet's perk) to collect 34 faces, all of them
+plain threes, the first rocket two levels away. The onboarding was not
+the problem — 16 to 30 seconds for this autumn's players — and neither,
+in the events, was a crash: no `fail` from any of them.
+`tools/firstrun.js` clears that level in 24 seconds, because a bot
+does not stop to look, which is why nothing in the suite had noticed.
+
+**Level 1 is laid out by hand now.** `deal` on a level row (10-data.js)
+is a row of tile types per board row, laid over the dealt board by
+`makeBoard`. Level 1 is 15 moves for 12 faces; the hint's first move is
+a four, which makes a rocket, and its second sets the rocket off; on
+the refill after it, the hint goes on to a rainbow and a bomb. Followed
+move for move it is cleared in six. In 300 plays of the real game a
+player who goes after the goal clears it 99% of the time in a median 6
+moves, one who swaps at random 87% (the old board: 95% and 62%, in 20
+and 23 moves). `base` 8000, so three stars is a good game rather than
+any game. `test/game-rules.js` holds the opening: nothing matches on
+the deal, the rocket is made and fired, six moves.
+
+**The first line no longer covers the board.** "Drag one tile onto its
+neighbour…" was a toast for 4.5 seconds over the bottom two rows,
+which is where the hand was pointing. The hand works alone; the line
+comes only to somebody who has not moved in six and a half seconds.
+
+**Leaving is an event.** `level_hide` (n, moves made, moves left, goal
+progress, seconds in) at every hide in a level, `hide` (screen)
+elsewhere; and the telemetry batch is sent with `keepalive`, since it
+goes out as iOS is suspending the page. Until now a player who left in
+the middle of a level sent `level_start` and nothing else.
