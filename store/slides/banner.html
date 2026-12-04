@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pawtika — product page header and search art</title>
+<!--
+  The two creative assets App Store Connect asks for since iOS 27, as one
+  page:
+    banner.html#en-header   1920 x 823 CSS px, photographed at 2x
+                            = 3840 x 1646 (21:9, the product page header)
+    banner.html#en-search   1920 x 1280 at 2x = 3840 x 2560 (3:2, the
+                            search result card)
+  Apple's safe areas, the part every device and orientation keeps:
+    header  1646 x 661 at (1097, 493)  ->  823 x 330.5 at (548.5, 246.5)
+    search  2168 x 1030 at (836, 765)  ->  1084 x 515 at (418, 382.5)
+  Brand and headline sit inside them; the animals and the flying tiles
+  run out past them, so a crop loses decoration and never words. #...-safe
+  draws the safe area for checking.
+
+  The headline is the first slide's (slides.html, store/l10n): one claim
+  across the set. Every animal and tile is the game's own drawing
+  (banner-art.js), and the type and colours are the game's.
+-->
+<link rel="stylesheet" href="../../src/fonts.css">
+<script src="raw/copy.js"></script>
+<style>
+*{ box-sizing:border-box; margin:0; padding:0; }
+html,body{ background:#15110d; overflow:hidden; }
+.art{ position:relative; overflow:hidden; font-family:"Karla",system-ui,sans-serif; }
+.art.header{ width:1920px; height:823px; }
+.art.search{ width:1920px; height:1280px; }
+.bg{ position:absolute; inset:0; background:
+  radial-gradient(60% 70% at 50% 42%, rgba(255,226,160,.55), transparent 70%),
+  radial-gradient(45% 60% at 8% 0%, rgba(255,214,140,.45), transparent 62%),
+  radial-gradient(45% 60% at 100% 20%, rgba(255,160,60,.35), transparent 62%),
+  radial-gradient(90% 60% at 50% 118%, rgba(110,52,6,.8), transparent 62%),
+  linear-gradient(165deg,#E0951E,#B0650C 55%,#7E4C0A); }
+/* rays from behind the words: the genre's "something good is here" */
+.rays{ position:absolute; left:50%; top:46%; width:3000px; height:3000px; margin:-1500px 0 0 -1500px;
+  background:repeating-conic-gradient(from 0deg, rgba(255,240,200,.10) 0deg 7deg, transparent 7deg 18deg);
+  -webkit-mask-image:radial-gradient(closest-side, #000 18%, transparent 62%); mask-image:radial-gradient(closest-side, #000 18%, transparent 62%); }
+.ground{ position:absolute; left:-5%; right:-5%; bottom:-60px; height:200px; border-radius:50% 50% 0 0 / 100% 100% 0 0;
+  background:radial-gradient(70% 100% at 50% 0%, rgba(90,40,4,.35), rgba(90,40,4,.55)); }
+.copy{ position:absolute; z-index:5; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; }
+.brand{ display:inline-flex; align-items:center; gap:16px; }
+.brand img{ display:block; border-radius:22%; box-shadow:0 6px 18px rgba(60,26,0,.35); }
+.brand b{ font:800 1em/1 "Grandstander",system-ui; color:#fff; letter-spacing:.3px; text-shadow:0 3px 10px rgba(80,34,0,.35); }
+h1{ font:800 72px/1.04 "Grandstander",system-ui; color:#fff; letter-spacing:-.5px; text-shadow:0 5px 18px rgba(80,34,0,.38); }
+h1 span{ display:block; white-space:nowrap; width:max-content; margin:0 auto; }
+h1 em{ font-style:normal; color:#FFD877; }
+.pet, .tile{ position:absolute; display:block; }
+.pet{ z-index:3; filter:drop-shadow(0 14px 18px rgba(70,30,0,.38)); }
+.tile{ z-index:2; filter:drop-shadow(0 8px 10px rgba(70,30,0,.32)); }
+.tile.front{ z-index:4; }
+/* the sparks a rocket leaves */
+.spark{ position:absolute; z-index:2; width:16px; height:16px; border-radius:50%;
+  background:radial-gradient(circle, #fff 0 30%, rgba(255,230,150,.9) 45%, transparent 72%); }
+.safe{ position:absolute; z-index:9; outline:3px dashed #0ff; }
+</style>
+</head>
+<body>
+<script>
+const LINES = {
+  en: ['Match 3 with', '[[your own pets]]'],
+  tr: ['[[Kendi hayvanlarınla]]', 'üçlü eşleştirme']
+};
+const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+const mark = s => esc(s).replace(/\[\[(.+?)\]\]/g, '<em>$1</em>');
+const m = /^#?([a-z]{2})-(header|search)(-safe)?$/.exec(location.hash) || [];
+const lang = m[1] || 'en', kind = m[2] || 'header', showSafe = !!m[3];
+const lines = LINES[lang] || (((window.SLIDE_COPY || {})[lang] || [])[0] || {}).h || LINES.en;
+document.documentElement.lang = lang;
+
+const el = document.createElement('div');
+el.className = 'art ' + kind;
+el.innerHTML = '<div class="bg"></div><div class="rays"></div><div class="ground"></div>';
+const put = (html) => { el.insertAdjacentHTML('beforeend', html); };
+/* an animal standing on the ground line: x is its centre, h its height */
+const pet = (id, x, h, bottom, flip) => put(`<img class="pet" src="raw/big-pet-${id}.png" style="height:${h}px;left:${x}px;bottom:${bottom}px;transform:translateX(-50%)${flip ? ' scaleX(-1)' : ''}">`);
+const tile = (k, x, y, w, rot, front) => put(`<img class="tile${front ? ' front' : ''}" src="raw/tile-${k}.png" style="width:${w}px;left:${x}px;top:${y}px;transform:translate(-50%,-50%) rotate(${rot}deg)">`);
+const spark = (x, y, s) => put(`<i class="spark" style="left:${x}px;top:${y}px;transform:scale(${s || 1})"></i>`);
+
+if (kind === 'header') {
+  const S = { x: 548.5, y: 246.5, w: 823, h: 330.5 };
+  /* three animals a side, the big one nearest the words */
+  pet('retriever', 300, 470, 18); pet('marmalade', 120, 360, 6); pet('beagle', 470, 330, -4, true);
+  pet('void', 1640, 470, 18, true); pet('pug', 1820, 350, 6, true); pet('siamese', 1470, 360, -4);
+  /* tiles flying out of the middle, two rockets and a rainbow among them */
+  tile(6, 170, 120, 120, -18); tile(0, 330, 70, 96, 12); tile(4, 470, 170, 86, -8); tile(9, 80, 300, 104, 16);
+  tile(2, 610, 90, 74, 20); tile(5, 1310, 96, 74, -16);
+  tile(7, 1750, 120, 120, 14); tile(1, 1590, 70, 96, -12); tile(8, 1450, 170, 92, 10); tile(10, 1850, 300, 100, -14);
+  tile(3, 760, 740, 70, -10, true); tile(1, 1160, 742, 70, 12, true);
+  [[240, 200, 1], [420, 110, .7], [1680, 210, 1], [1500, 110, .7], [690, 160, .6], [1240, 160, .6], [960, 60, .8]].forEach(p => spark(...p));
+  put(`<div class="copy" style="left:${S.x}px;top:${S.y}px;width:${S.w}px;height:${S.h}px;gap:18px">
+    <div class="brand" style="font-size:46px"><img src="raw/icon.png" style="width:70px;height:70px"><b>Pawtika</b></div>
+    <h1>${lines.map(l => `<span>${mark(l)}</span>`).join('')}</h1></div>`);
+  if (showSafe) put(`<div class="safe" style="left:${S.x}px;top:${S.y}px;width:${S.w}px;height:${S.h}px"></div>`);
+} else {
+  const S = { x: 418, y: 382.5, w: 1084, h: 515 };
+  /* inside the safe area: the words over a row of four; the other two
+     stand large at the edges, where a crop may take them */
+  pet('marmalade', 640, 300, 383); pet('beagle', 840, 270, 383, true); pet('void', 1080, 270, 383); pet('retriever', 1280, 300, 383, true);
+  pet('siamese', 180, 640, 40); pet('pug', 1740, 600, 40, true);
+  tile(6, 300, 180, 150, -18); tile(0, 520, 120, 120, 12); tile(4, 760, 230, 100, -8); tile(9, 130, 470, 130, 16);
+  tile(7, 1620, 180, 150, 14); tile(1, 1400, 120, 120, -12); tile(8, 1160, 230, 110, 10); tile(10, 1790, 470, 124, -14);
+  tile(2, 960, 130, 96, 18); tile(3, 420, 1120, 110, -10, true); tile(5, 1500, 1120, 110, 12, true); tile(1, 960, 1180, 96, 6, true);
+  [[380, 290, 1.2], [620, 210, .8], [1540, 290, 1.2], [1300, 210, .8], [960, 300, .9], [250, 640, .8], [1680, 640, .8]].forEach(p => spark(...p));
+  put(`<div class="copy" style="left:${S.x}px;top:${S.y}px;width:${S.w}px;height:${S.h - 300}px;gap:14px;justify-content:flex-start">
+    <div class="brand" style="font-size:40px"><img src="raw/icon.png" style="width:60px;height:60px"><b>Pawtika</b></div>
+    <h1 style="font-size:64px">${lines.map(l => `<span>${mark(l)}</span>`).join('')}</h1></div>`);
+  if (showSafe) put(`<div class="safe" style="left:${S.x}px;top:${S.y}px;width:${S.w}px;height:${S.h}px"></div>`);
+}
+document.body.appendChild(el);
+/* a headline wider than the safe area is made smaller until it is not */
+const h = el.querySelector('h1'), max = (kind === 'header' ? 823 : 1084) - 20;
+let px = parseFloat(getComputedStyle(h).fontSize);
+const wide = () => Math.max(...[...h.children].map(s => s.scrollWidth));
+while (wide() > max && px > 30) { px -= 1; h.style.fontSize = px + 'px'; }
+</script>
+</body>
+</html>
