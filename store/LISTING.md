@@ -673,7 +673,10 @@ not automated.
 
 ## What's new — 1.6.1
 
-A new level 1 (README, "1.6.1"). Screenshots unchanged from 1.6.0. The
+A new level 1 (README, "1.6.1"), and the default page gets the slides v4
+set the custom product page "Ads BR-MX v2" had since 1 Dec (burst,
+room without menus, six animals first; 168 shots, 7 languages x 6.9",
+6.3", iPad 13", fetched by the ASC page from the pushed repo). The
 other five languages' text is in store/l10n/<lang>.json.
 
 **English**
