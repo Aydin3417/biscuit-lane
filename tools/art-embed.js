@@ -85,7 +85,9 @@ function artImage(key) {
   if (!im) {
     im = ART_IMG[key] = new Image();
     im.decoding = 'async';
-    im.onload = () => { im._ready = true; if (typeof EV !== 'undefined') EV.emit('repaint'); };
+    /* 'art' first, with the key: a cache built from the drawn fallback
+       (the board's tile sprites) has to drop it before the repaint */
+    im.onload = () => { im._ready = true; if (typeof EV !== 'undefined') { EV.emit('art', key); EV.emit('repaint'); } };
     im.src = e.src;
   }
   return im._ready ? im : null;

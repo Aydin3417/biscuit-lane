@@ -389,6 +389,114 @@ function specOfPet(p) {
     { hat: p.hat, collar: p.collar, stage: petStageIdx(p) });
 }
 
+/* ---------------- the animals as pictures ----------------
+   The drawn animals were the part of the game furthest from the games
+   it is measured against: beside them ours read as shapes with a face
+   printed on. On 9 Dec the six breeds were generated again as pictures
+   (design/2d/pets-gemini/, art/pet-*.png): a head in three moods — calm,
+   eyes shut, laughing — and one sitting body. The cats went round twice:
+   the first heads came back swollen, because the prompt had asked for a
+   chubby kitten.
+
+   A picture is one coat with one pair of eyes. It stands in for the
+   breed's first coat with the breed's own eyes, and for nothing else:
+   every other coat, an eye colour chosen in the shop, and anything asked
+   for before the picture has decoded still comes out of the drawing.
+
+   On a body the head is the head picture laid over the body's own head,
+   at the place the matching found for it (fit_heads.py in that folder).
+   That is what keeps the animal in the room alive: it still blinks,
+   laughs, tilts its head and wears its hat, and only the body under it is
+   one still picture.
+
+   PET_HEAD per breed: where the head's centre sits on the body picture,
+   as fractions of its width and height, and how wide the head picture is
+   drawn, as a fraction of the body picture's height. */
+const PET_HEAD = {
+  marmalade: [.441, .300, .63],
+  beagle: [.502, .266, .79],
+  void: [.443, .300, .63],
+  retriever: [.478, .258, .76],
+  siamese: [.441, .300, .63],
+  pug: [.504, .272, .77]
+};
+/* The head picture is wider than the drawn head, because it carries the
+   ears and a margin: drawn at this many face-units across, its head
+   lands where the drawn one did, and a hat drawn for the drawn head still
+   sits on it. Its centre is a little above the drawn head's, for the
+   same reason. */
+const PIC_FACE = 1.30, PIC_FACE_Y = -.07;
+function petPic(spec, kind) {
+  const b = spec && spec.breed;
+  if (!b || !PET_HEAD[b.id] || typeof artImage !== 'function') return null;
+  if (spec.fur !== b.coats[0].fur || !ownEyes(spec)) return null;
+  return artImage('pet-' + b.id + '-' + kind);
+}
+/* The breed's own eyes, or what the adoption sheet gives instead. Four of
+   the six breeds have an eye colour that is not one of the six on offer,
+   and the sheet starts those on the first of them (green): nearly every
+   beagle, sable, golden and pug in a save has green eyes it never chose.
+   Those get the picture too. An eye colour bought in the shop does not. */
+function ownEyes(spec) {
+  const b = spec.breed;
+  if (spec.eyes === b.eyes) return true;
+  return spec.eyes === EYE_COLORS[0].hex && !EYE_COLORS.some(e => e.hex === b.eyes);
+}
+/* the three heads there are, picked from what the drawing would have been
+   asked for: shut eyes for a blink or sleep, the laugh for an open mouth */
+function petPicFace(o) {
+  if ((o.blink || 0) >= .5 || o.mood === 'sleeping') return 'blink';
+  return o.mouth === 'open' ? 'cheer' : 'idle';
+}
+/* The board's tile sprites are built once and kept. One built before the
+   picture decoded is a drawn tile, and would stay one for the session. */
+EV.on('art', key => { if (/^pet-/.test(key)) spriteCache.clear(); });
+function drawFacePicture(c, spec, s, o, im) {
+  const w = s * PIC_FACE;
+  c.save();
+  if (o.squash) c.scale(1 + o.squash, 1 - o.squash);
+  c.drawImage(im, -w / 2, s * PIC_FACE_Y - w / 2, w, w);
+  if (spec.hat) drawHat(c, spec.hat, spec, s);
+  c.restore();
+}
+function drawBodyPicture(c, spec, s, o, body) {
+  const b = spec.breed, f = PET_HEAD[b.id];
+  const gb = spec.build || STAGE_BUILD[clamp(spec.stage || 0, 0, STAGE_BUILD.length - 1)];
+  const breath = o.breath || 0;
+  /* the same frame the drawn body stands in: head near the origin, paws
+     on a line .96s below it */
+  const h = s * 1.72, w = h * body.width / body.height;
+  const x0 = -w / 2, y0 = .96 * s - h;
+  c.save();
+  if (gb.k !== 1) { c.translate(0, .93 * s); c.scale(gb.k, gb.k); c.translate(0, -.93 * s); }
+  if (o.shadow !== false) {
+    c.fillStyle = rgba('#2A1E12', PAL.dark ? .34 : .16);
+    ellipse(c, 0, .94 * s, .50 * s, .09 * s); c.fill();
+  }
+  /* breathing: the drawing lifts its chest; a picture can only swell a
+     little from the paws up */
+  c.save();
+  c.translate(0, .96 * s); c.scale(1 - breath * .006, 1 + breath * .012); c.translate(0, -.96 * s);
+  c.drawImage(body, x0, y0, w, h);
+  c.restore();
+  /* the head, over the picture's own: a younger animal's is a size bigger,
+     as it is on the drawing */
+  const head = petPic(spec, petPicFace(o));
+  const hw = f[2] * h * (.82 + gb.head) / .82;
+  const hy = y0 + f[1] * h - breath * .012 * s;
+  /* under the chin, and under the head so the chin overlaps it */
+  if (spec.collar) drawCollar(c, spec.collar, hw * .72, hy + hw * .44);
+  if (head) {
+    const fs = hw / PIC_FACE;
+    c.save();
+    c.translate(x0 + f[0] * w, hy - fs * PIC_FACE_Y);
+    if (o.headTilt) c.rotate(o.headTilt);
+    drawFacePicture(c, spec, fs, o, head);
+    c.restore();
+  }
+  c.restore();
+}
+
 
 /* ============================================================
    THE ANIMALS, DRAWN AS STICKERS
@@ -872,6 +980,8 @@ function drawNoseMouth(c, spec, s, o) {
 /* ---------------- the face ---------------- */
 function drawFace(c, spec, s, o) {
   o = o || {};
+  const pic = petPic(spec, petPicFace(o));
+  if (pic) { drawFacePicture(c, spec, s, o, pic); return; }
   const cat = spec.breed.species === 'cat';
   c.save();
   if (o.squash) c.scale(1 + o.squash, 1 - o.squash);
@@ -908,6 +1018,8 @@ function drawFace(c, spec, s, o) {
    which is what the room and the board rely on for placement.   */
 function drawBody(c, spec, s, o) {
   o = o || {};
+  const pic = petPic(spec, 'body');
+  if (pic) { drawBodyPicture(c, spec, s, o, pic); return; }
   const breath = o.breath || 0;
   const tailA = o.tail || 0;
   const b = spec.breed, cat = b.species === 'cat';

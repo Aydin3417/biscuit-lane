@@ -5253,3 +5253,36 @@ progress, seconds in) at every hide in a level, `hide` (screen)
 elsewhere; and the telemetry batch is sent with `keepalive`, since it
 goes out as iOS is suspending the page. Until now a player who left in
 the middle of a level sent `level_start` and nothing else.
+
+## The animals are pictures
+
+"The animals stay drawn" did not survive the store. Beside the games it
+is measured against, the drawn animals read as shapes with a face printed
+on, and code drawing kept producing the same thing (a 3D build in Blender
+came back looking like a balloon). On 9 Dec the six breeds were generated
+again with Gemini, as one family in one chat: a head in three moods
+(calm, eyes shut, laughing) and one sitting body each. The cats went
+round twice, because the first prompt asked for a chubby kitten and the
+heads came back swollen. The sources, prompts and cutting scripts are in
+`design/2d/pets-gemini/`; `to_art.py` there writes `art/pet-*.png`, and
+they go in through `tools/art-embed.js` like the furniture, 330 KB for
+all twenty-four.
+
+**Where they show.** `drawFace` and `drawBody` (25-art.js) draw the
+picture when there is one, so everything that calls them changed at
+once: the board, the room, the lane, the family page, the cards. The
+board keeps its gem shapes, colours and shape pips; only the face inside
+changed. On a body, the head picture is laid over the body picture's own
+head, where `fit_heads.py` found it, so the animal in the room still
+blinks, laughs, tilts its head and wears its hat and collar. The body
+under it is one still picture that breathes by swelling a little. The tail
+no longer wags, and the mood shows only as blink or laugh.
+
+**Where they don't.** A picture is one coat and one pair of eyes, so it
+stands in only for the breed's first coat with its own eyes (`petPic`).
+That includes the green the adoption sheet gives the four breeds whose
+own eye colour is not on offer. Any other coat, an eye colour bought in
+the shop, and a stray in its own coat are still drawn. The sprite cache
+of the board drops its tiles when a pet picture decodes (`EV 'art'`),
+otherwise the tiles dealt in the first moments would stay drawn for the
+session.
