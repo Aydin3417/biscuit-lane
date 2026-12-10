@@ -5265,8 +5265,7 @@ again with Gemini, as one family in one chat: a head in three moods
 round twice, because the first prompt asked for a chubby kitten and the
 heads came back swollen. The sources, prompts and cutting scripts are in
 `design/2d/pets-gemini/`; `to_art.py` there writes `art/pet-*.png`, and
-they go in through `tools/art-embed.js` like the furniture, 330 KB for
-all twenty-four.
+they go in through `tools/art-embed.js` like the furniture.
 
 **Where they show.** `drawFace` and `drawBody` (25-art.js) draw the
 picture when there is one, so everything that calls them changed at
@@ -5278,11 +5277,20 @@ blinks, laughs, tilts its head and wears its hat and collar. The body
 under it is one still picture that breathes by swelling a little. The tail
 no longer wags, and the mood shows only as blink or laugh.
 
-**Where they don't.** A picture is one coat and one pair of eyes, so it
-stands in only for the breed's first coat with its own eyes (`petPic`).
-That includes the green the adoption sheet gives the four breeds whose
-own eye colour is not on offer. Any other coat, an eye colour bought in
-the shop, and a stray in its own coat are still drawn. The sprite cache
-of the board drops its tiles when a pet picture decodes (`EV 'art'`),
-otherwise the tiles dealt in the first moments would stay drawn for the
-session.
+**Every coat, and the eyes.** On 10 Dec the other two coats of every
+breed followed: one sheet per breed with both coats in three moods, and
+two strips of six bodies, on green rather than blue because a Russian
+blue and a blue point have blue fur (`coats/` there). So all eighteen
+coats are pictures, and strays in their own coats with them. An eye colour
+bought in the shop is painted into the picture: each calm head has a mask
+of its irises (`art/pet-*-eyes.png`, from `eyes/eye_masks.py`, which finds
+an eye by its two catchlights; for a cat it then takes the green or blue
+round them, for a dog what differs from the fur), and `tintEyes` lays the
+colour through it in `color` mode, so the iris keeps its own shading, the
+pupil stays black and the catchlights white. The other two heads have
+their eyes shut. The green the adoption sheet gives the four breeds
+whose own colour is not on offer counts as no choice and keeps the
+picture's eyes. Anything asked for before its picture has decoded is
+drawn; the board's sprite cache drops its tiles when a pet picture
+decodes (`EV 'art'`), or the tiles dealt in the first moments would stay
+drawn for the session.

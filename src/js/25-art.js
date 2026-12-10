@@ -398,10 +398,12 @@ function specOfPet(p) {
    the first heads came back swollen, because the prompt had asked for a
    chubby kitten.
 
-   A picture is one coat with one pair of eyes. It stands in for the
-   breed's first coat with the breed's own eyes, and for nothing else:
-   every other coat, an eye colour chosen in the shop, and anything asked
-   for before the picture has decoded still comes out of the drawing.
+   A picture is one coat with one pair of eyes. On 10 Dec the other two
+   coats of every breed followed (on green, since a Russian blue and a
+   blue point have blue fur), so all eighteen coats are pictures. An eye
+   colour chosen in the shop is painted into the calm head's irises (see
+   tintEyes); the other two heads have their eyes shut. Anything asked for
+   before its picture has decoded still comes out of the drawing.
 
    On a body the head is the head picture laid over the body's own head,
    at the place the matching found for it (fit_heads.py in that folder).
@@ -409,16 +411,16 @@ function specOfPet(p) {
    laughs, tilts its head and wears its hat, and only the body under it is
    one still picture.
 
-   PET_HEAD per breed: where the head's centre sits on the body picture,
-   as fractions of its width and height, and how wide the head picture is
-   drawn, as a fraction of the body picture's height. */
+   PET_HEAD per breed, one entry per coat: where the head's centre sits
+   on the body picture, as fractions of its width and height, and how wide
+   the head picture is drawn, as a fraction of the body picture's height. */
 const PET_HEAD = {
-  marmalade: [.441, .300, .63],
-  beagle: [.502, .266, .79],
-  void: [.443, .300, .63],
-  retriever: [.478, .258, .76],
-  siamese: [.441, .300, .63],
-  pug: [.504, .272, .77]
+  marmalade: [[.441, .300, .63], [.415, .269, .55], [.575, .281, .58]],
+  beagle: [[.502, .266, .79], [.505, .234, .69], [.5, .256, .76]],
+  void: [[.443, .300, .63], [.42, .273, .56], [.561, .276, .58]],
+  retriever: [[.478, .258, .76], [.469, .242, .7], [.524, .256, .75]],
+  siamese: [[.441, .300, .63], [.419, .269, .55], [.567, .276, .58]],
+  pug: [[.504, .272, .77], [.5, .26, .73], [.52, .262, .74]]
 };
 /* The head picture is wider than the drawn head, because it carries the
    ears and a margin: drawn at this many face-units across, its head
@@ -426,21 +428,60 @@ const PET_HEAD = {
    sits on it. Its centre is a little above the drawn head's, for the
    same reason. */
 const PIC_FACE = 1.30, PIC_FACE_Y = -.07;
+/* which of the breed's coats this is, read off the colours the spec was
+   made from; -1 for none of them */
+function coatIdx(spec) {
+  const b = spec.breed;
+  return b.coats.findIndex(co => co.fur === spec.fur && co.fur2 === spec.fur2);
+}
+/* art keys: pet-<breed>-<kind> for the first coat, pet-<breed>-c1-<kind>
+   and -c2- for the other two */
 function petPic(spec, kind) {
   const b = spec && spec.breed;
   if (!b || !PET_HEAD[b.id] || typeof artImage !== 'function') return null;
-  if (spec.fur !== b.coats[0].fur || !ownEyes(spec)) return null;
-  return artImage('pet-' + b.id + '-' + kind);
+  const ci = coatIdx(spec);
+  if (ci < 0 || !PET_HEAD[b.id][ci]) return null;
+  const base = 'pet-' + b.id + (ci ? '-c' + ci : '');
+  const im = artImage(base + '-' + kind);
+  if (!im || kind !== 'idle' || ownEyes(spec)) return im;
+  return tintEyes(base, im, spec.eyes);
 }
 /* The breed's own eyes, or what the adoption sheet gives instead. Four of
    the six breeds have an eye colour that is not one of the six on offer,
    and the sheet starts those on the first of them (green): nearly every
    beagle, sable, golden and pug in a save has green eyes it never chose.
-   Those get the picture too. An eye colour bought in the shop does not. */
+   Those keep the picture's own eyes. */
 function ownEyes(spec) {
   const b = spec.breed;
   if (spec.eyes === b.eyes) return true;
   return spec.eyes === EYE_COLORS[0].hex && !EYE_COLORS.some(e => e.hex === b.eyes);
+}
+/* An eye colour from the shop, on a picture. Each calm head has a mask of
+   its irises (art/pet-*-eyes.png, found by eye_masks.py from the two
+   catchlights in each eye); the colour goes through it in 'color' mode,
+   which takes the hue and keeps the picture's own light and dark, so the
+   pupil stays black, the catchlights stay white and the iris keeps its
+   shading. Made once per head and colour; null until the mask decodes. */
+const eyeTintCache = new Map();
+function tintEyes(base, im, hex) {
+  const id = base + '|' + hex;
+  let cv = eyeTintCache.get(id);
+  if (cv) return cv;
+  const mask = artImage(base + '-eyes');
+  if (!mask) return null;
+  const w = im.width, h = im.height;
+  const t = document.createElement('canvas'); t.width = w; t.height = h;
+  const tg = t.getContext('2d');
+  tg.drawImage(mask, 0, 0, w, h);
+  tg.globalCompositeOperation = 'source-in';
+  tg.fillStyle = hex; tg.fillRect(0, 0, w, h);
+  cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  const g = cv.getContext('2d');
+  g.drawImage(im, 0, 0);
+  g.globalCompositeOperation = 'color';
+  g.drawImage(t, 0, 0);
+  eyeTintCache.set(id, cv);
+  return cv;
 }
 /* the three heads there are, picked from what the drawing would have been
    asked for: shut eyes for a blink or sleep, the laugh for an open mouth */
@@ -460,7 +501,7 @@ function drawFacePicture(c, spec, s, o, im) {
   c.restore();
 }
 function drawBodyPicture(c, spec, s, o, body) {
-  const b = spec.breed, f = PET_HEAD[b.id];
+  const b = spec.breed, f = PET_HEAD[b.id][coatIdx(spec)];
   const gb = spec.build || STAGE_BUILD[clamp(spec.stage || 0, 0, STAGE_BUILD.length - 1)];
   const breath = o.breath || 0;
   /* the same frame the drawn body stands in: head near the origin, paws

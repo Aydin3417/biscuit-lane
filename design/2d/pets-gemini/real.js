@@ -1,6 +1,7 @@
 /* The pictures inside the real build (pawtika.html), not a hooked copy.
-   node real.js <out dir> [hats]
-   With "hats" every pet wears a hat and a collar, to check they sit on the pictures. */
+   node real.js <out dir> [hats|c1|c2|eyes]
+   hats: every pet wears a hat and a collar, to check they sit on the pictures.
+   c1, c2: every pet in its second or third coat. eyes: every pet with a bought eye colour. */
 const fs = require('fs');
 const path = require('path');
 const ROOT = 'C:/Users/yldze/Documents/candyGame';
@@ -8,12 +9,15 @@ const { launch, at, serve } = require(ROOT + '/tools/_pw.js');
 const [OUT, MODE] = process.argv.slice(2);
 fs.mkdirSync(OUT, { recursive: true });
 
-async function setup(page, hats) {
+async function setup(page, mode) {
   await page.waitForFunction(() => window.BL && window.BL.save, null, { timeout: 20000 });
-  await page.evaluate(hats => {
+  await page.evaluate(mode => {
     const names = ['Marmelat', 'Fındık', 'Karagöz', 'Bal', 'Mavi', 'Pofuduk'];
-    BL.save.pets = names.map((n, i) => BL.makePet(i, 0, i === 4 ? 2 : 0, n));
-    if (hats) {
+    const coat = mode === 'c1' ? 1 : mode === 'c2' ? 2 : 0;
+    /* blue, amber, copper, grey, green, hazel: none of them the breed's own */
+    const EYES = [2, 1, 3, 5, 0, 4];
+    BL.save.pets = names.map((n, i) => BL.makePet(i, coat, mode === 'eyes' ? EYES[i] : i === 4 ? 2 : 0, n));
+    if (mode === 'hats') {
       const H = ['crown', 'party', 'beanie', 'chef', 'flower', 'party'];
       const C = ['red', 'teal', 'gold', 'plum', 'bandana', 'red'];
       BL.save.pets.forEach((p, i) => { p.hat = H[i]; if (C.length) p.collar = C[i % C.length]; });
@@ -23,7 +27,7 @@ async function setup(page, hats) {
     for (let i = 1; i < 34; i++) S.stars[i] = 2 + (i % 2);
     S.settings.theme = 'light';
     BL.persist(true);
-  }, hats);
+  }, mode);
   await page.reload({ waitUntil: 'load' });
   await page.waitForFunction(() => window.BL && BL.save.pets.length, null, { timeout: 20000 });
   /* the pictures decode on a timer after load; the bundle's scope is closed to us */
@@ -52,7 +56,7 @@ async function board(page, n) {
     page.on('pageerror', e => errs.push(e.message));
     page.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
     await page.goto(at('/pawtika.html'), { waitUntil: 'load' });
-    await setup(page, MODE === 'hats');
+    await setup(page, MODE);
     for (const n of [4, 22]) {
       await board(page, n);
       await page.screenshot({ path: path.join(OUT, 'board-' + n + '.png') });

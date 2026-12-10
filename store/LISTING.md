@@ -671,6 +671,28 @@ not automated.
    allows two active ones per account), four commands, then `BACKEND` in
    `src/js/10-data.js`.
 
+## What's new — 1.7.0
+
+Every animal is a picture now (README, "The animals are pictures"): all six
+breeds in all three coats, generated with Gemini as one family. The other
+five languages' text is in store/l10n/<lang>.json.
+
+**English**
+
+```
+• All-new pets: every cat and dog, in every coat, redrawn — on the board, in the room and in the family.
+• They still blink, laugh and wear their hats.
+• Small fixes.
+```
+
+**Türkçe**
+
+```
+• Hayvanlar yepyeni: her kedi ve köpek, her renkte baştan çizildi; tahtada, odada ve ailede.
+• Hâlâ göz kırpıyor, gülüyor ve şapkalarını takıyorlar.
+• Küçük düzeltmeler.
+```
+
 ## What's new — 1.6.1
 
 A new level 1 (README, "1.6.1"), and the default page gets the slides v4
