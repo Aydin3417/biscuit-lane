@@ -137,6 +137,13 @@ async function create(dir) {
     const loose = have.data.filter(c => !used.has(c.id));
     console.log('refused (' + e.message.slice(0, 80) + '); certificates no profile names: ' + (loose.map(c => c.id).join(', ') || 'none'));
     for (const c of loose) { await call('DELETE', '/certificates/' + c.id); console.log('  removed ' + c.id); }
+    /* ios-18 (11 Dec 2026): both places were taken by certificates that
+       profiles name, ios-17's and one made on 10 Dec outside this file.
+       The other one is not ours to touch; ios-17's profile and certificate
+       are, and revoking a distribution certificate leaves a build already
+       on sale or in review as it is. So with nothing loose, the profile
+       sweep() kept goes too. */
+    if (!loose.length) await sweep(true);
     cert = await ask();
   }
   state.certId = cert.data.id; save();
@@ -202,12 +209,13 @@ async function create(dir) {
 
 /* Every profile this file made, oldest first, and all but the newest of
    them removed together with the certificate each was made for. */
-async function sweep() {
+async function sweep(all_of_them) {
   const all = await call('GET', '/profiles?filter[profileType]=IOS_APP_STORE&limit=200');
   const ours = all.data.filter(p => /^Pawtika CI \d{12}$/.test(p.attributes.name))
     .sort((x, y) => x.attributes.name < y.attributes.name ? -1 : 1);
-  console.log('profiles from earlier runs: ' + ours.length + (ours.length ? ', keeping "' + ours[ours.length - 1].attributes.name + '"' : ''));
-  for (const p of ours.slice(0, -1)) {
+  const keep = all_of_them ? 0 : 1;
+  console.log('profiles from earlier runs: ' + ours.length + (ours.length && keep ? ', keeping "' + ours[ours.length - 1].attributes.name + '"' : ''));
+  for (const p of ours.slice(0, ours.length - keep)) {
     try {
       const certs = await call('GET', '/profiles/' + p.id + '/certificates');
       await call('DELETE', '/profiles/' + p.id);
