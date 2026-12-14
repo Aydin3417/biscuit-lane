@@ -19612,8 +19612,23 @@ const PERIL = {
      the danger takes a step every `beat` seconds the board is idle (a
      cascade stops the clock), the level opens with `grace` seconds
      before the first one, and the simulator, which has no clock, takes
-     `simBeats` steps a move — about 2.5 s a move, a person's pace. */
-  beat: 2.2, grace: 2.8, simBeats: 1.15, hitCap: 6,
+     `simBeats` steps a move — about 3.5 s a move, a person's pace.
+     At a step every 2.2 s, played on the real clock by a player who
+     picks a good move (design/flood/playtest.js, 14 Dec), one who thought
+     1.5-3 s a move won 14 rescues of 14, and one who thought 3-5 s, as
+     anyone meeting a danger for the first time does, lost 12 of 14,
+     the raft in 33 seconds. */
+  beat: 3.0, grace: 4, simBeats: 1.1, hitCap: 6,
+  /* At an even 3.2 s the quick player was never in danger (the raft
+     peaked at 10%, the dark at 0) while the slow one, thinking 4.5-6 s a
+     move, still lost 10 of 14. So the danger comes on briskly and slows
+     as it nears the animal: a step takes beat * (1 + ease * k * k) at
+     progress k, half as long again by the end. The last stretch is the
+     longest, and that is where a rescue is won or lost. */
+  ease: .75,
+  /* and a quick player pushed the dark and the raft back faster than
+     they came on (peaks of 0% and 10%): their give-back is cut, dark
+     gain .045 -> .035, raft paddle .018 -> .013 */
   /* the board a rescue is played on: its own, small and plain, with a
      score to reach instead of the level's goals (rescueDef) */
   board: { w: 8, h: 8, types: 4, goal: 90000 },
@@ -19624,7 +19639,7 @@ const PERIL = {
      board that freezes the animal, and the cells a carry-on melts */
   frost: { seed: 5, spread: 2.2, limit: .4, carry: 10 },
   /* the lamp's reach in cells from the middle of the board */
-  dark: { start: 4.6, fade: .35, gain: .045, min: 1.4, carry: 2, full: 6.5 },
+  dark: { start: 4.6, fade: .35, gain: .035, min: 1.4, carry: 2, full: 6.5 },
   /* rows the animal is lifted; max is the top of the lane */
   balloon: { start: .6, rise: .45, tug: .1, max: 5.5, carry: 2.6, drift: 3 },
   /* the lean, -1 to 1, lost at either end; push is the wind's every
@@ -19632,7 +19647,7 @@ const PERIL = {
      high side takes off, gust how often the wind may turn */
   balance: { push: .155, wobble: .1, fix: .03, gust: 4, carry: .35 },
   /* how far down the river, 0 to the fall at 1 */
-  raft: { start: .1, current: .1, paddle: .018, carry: .45 },
+  raft: { start: .1, current: .1, paddle: .013, carry: .45 },
   /* cells of fuse burnt a move, cells a tile beside the spark puts back,
      how near the spark counts as beside it, and a carry-on's worth */
   fuse: { burn: 1.45, douse: .6, near: 2, carry: 6 }
@@ -19869,7 +19884,7 @@ function perilHitKind(B, r, c) {
 async function workPeril() {
   const _ep = levelEpoch();
   if (!perilKind() || G.over || !G.B || G.perilClock) return;
-  G.beatAcc += PERIL.simBeats;
+  G.beatAcc += PERIL.simBeats / perilBeatLen() * PERIL.beat;
   let stepped = false;
   while (G.beatAcc >= 1 && !perilReached()) { G.beatAcc -= 1; perilStep(); stepped = true; }
   if (!stepped) return;
@@ -19889,8 +19904,9 @@ function perilTick(dt) {
   if (G.busy || (typeof document !== 'undefined' && (document.hidden || modalUp()))) return;
   G.perilClock = true;
   G.beatT += Math.min(dt, .25);
-  if (G.beatT >= PERIL.beat) {
-    G.beatT -= PERIL.beat;
+  const len = perilBeatLen();
+  if (G.beatT >= len) {
+    G.beatT -= len;
     perilStep();
     if (perilReached()) { checkEnd(); return; }
     if (!hasMove(G.B)) {
@@ -19901,6 +19917,11 @@ function perilTick(dt) {
     }
   }
   perilClockHud();
+}
+/* seconds to the next step: longer the nearer the animal */
+function perilBeatLen() {
+  const k = perilProgress();
+  return PERIL.beat * (1 + PERIL.ease * k * k);
 }
 function modalUp() {
   const m = document.getElementById('modals');
@@ -19967,7 +19988,9 @@ function perilStep() {
     SFX.creak(0);
   } else if (kind === 'raft') {
     const P = PERIL.raft;
-    G.drift = Math.min(1.01, G.drift + P.current * (1 + Math.max(0, G.drift) * .4));
+    /* it ran faster the further down it got, 1.4 times at the fall, and
+       a slow player was over it in 33 seconds; now only a little */
+    G.drift = Math.min(1.01, G.drift + P.current * (1 + Math.max(0, G.drift) * .15));
     SFX.gurgle(.25);
   } else if (kind === 'fuse') {
     G.spark = Math.min(fuseEnd() + .01, G.spark + PERIL.fuse.burn);
