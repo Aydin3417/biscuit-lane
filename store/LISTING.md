@@ -671,6 +671,32 @@ not automated.
    allows two active ones per account), four commands, then `BACKEND` in
    `src/js/10-data.js`.
 
+## What's new — 1.7.1
+
+Rescue levels (every ten levels from 15: seven dangers on a clock, each
+with its own Gemini backdrop), live faces on every pet, start boosters
+that land in plain sight, end cards that fit short phones, and iOS
+declaring all seven languages. The other five languages' text is in
+store/l10n/<lang>.json.
+
+**English**
+
+```
+• Rescue levels: your pet is in danger — a flood, frost, the dark, balloons, a raft, a wobbly board and a lit fuse. Match fast and save them!
+• Pets now show how they feel: they gasp, cheer and smile as you play.
+• Start rockets, bombs and stars now always land where you can see and use them.
+• Fixes for small screens.
+```
+
+**Türkçe**
+
+```
+• Kurtarma bölümleri: hayvanın tehlikede! Sel, don, karanlık, balonlar, sal, sallanan tahta ve yanan fitil. Hızlı eşleştir, onu kurtar!
+• Hayvanlar artık ne hissettiğini gösteriyor: oyun boyunca korkuyor, seviniyor, gülümsüyor.
+• Başlangıç roketi, bombası ve yıldızı artık hep görebileceğin ve oynayabileceğin bir yere düşüyor.
+• Küçük ekranlar için düzeltmeler.
+```
+
 ## What's new — 1.7.0
 
 Every animal is a picture now (README, "The animals are pictures"): all six
