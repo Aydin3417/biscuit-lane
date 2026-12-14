@@ -263,7 +263,7 @@ function renderRoom(dt) {
       blink = arc > .5 ? 1 : blink;
     } else if (ROOM.idleKind === 'shake') {
       const k = ROOM.t * 26;
-      tilt = Math.sin(k) * .13;
+      tilt = Math.sin(k) * .07;
       bob = Math.abs(Math.sin(k * .5)) * .02;
       mouth = 'open';
     } else if (ROOM.idleKind === 'stare') {
@@ -817,11 +817,40 @@ function drawMap() {
   c.restore();
   c.restore();                            /* undo the scroll translate */
 }
+/* The animal's own scared head on the shoulder of a rescue node, locked
+   or not, so the lane says from a block away that it is coming. Royal
+   Match's equivalent is a bonus level put up in place of the next one;
+   ours stands on the lane, so the lane has to show it. */
+function drawMapRescue(c, n, R, unlocked) {
+  const pet = typeof activePet === 'function' && activePet();
+  const im = pet && typeof petPic === 'function' ? petPic(specOfPet(pet), 'scared') : null;
+  const r = R * .62, bob = unlocked ? Math.sin(performance.now() / 260 + n.n) * 2 : 0;
+  const x = n.x + R * .86, y = n.y - R * .86 + bob;
+  c.save();
+  c.fillStyle = '#FFFFFF';
+  c.strokeStyle = PAL.sky; c.lineWidth = 2.6;
+  ellipse(c, x, y, r, r); c.fill(); c.stroke();
+  if (im) {
+    c.save(); ellipse(c, x, y, r - 1.5, r - 1.5); c.clip();
+    c.drawImage(im, x - r * 1.05, y - r * .98, r * 2.1, r * 2.1);
+    c.restore();
+  }
+  /* the alarm: a red dot with a bang */
+  const ax = x + r * .78, ay = y - r * .72, ar = Math.max(6, r * .36);
+  c.fillStyle = '#E5484D'; c.strokeStyle = '#FFFFFF'; c.lineWidth = 1.6;
+  ellipse(c, ax, ay, ar, ar); c.fill(); c.stroke();
+  c.fillStyle = '#FFFFFF'; c.font = '900 ' + Math.round(ar * 1.5) + 'px Grandstander, sans-serif';
+  c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillText('!', ax, ay + 1);
+  c.restore();
+}
 function drawMapNode(c, n) {
   const gate = typeof isGate === 'function' && isGate(n.n);
   const hard = typeof isHard === 'function' && isHard(n.n);
   const superHard = typeof isSuperHard === 'function' && isSuperHard(n.n);
   const cleared = SAVE.stars[n.n] > 0;
+  /* a rescue level (perilAt, 11-design.js) the player has not won yet */
+  const rescue = !cleared && typeof perilAt === 'function' && !!perilAt(n.n);
   const unlocked = n.n <= SAVE.reached;
   const current = n.n === SAVE.reached;
   const R = current ? 29 : 24;
@@ -837,6 +866,7 @@ function drawMapNode(c, n) {
      down the lane as it can be seen (isHard, 11-design.js) */
   else if (superHard) { fill1 = mix(PAL.plum, '#FFFFFF', .28); fill2 = PAL.plum; txt = inkOn(PAL.plum); }
   else if (hard) { fill1 = mix(PAL.rose, '#FFFFFF', .28); fill2 = PAL.rose; txt = inkOn(PAL.rose); }
+  else if (rescue) { fill1 = mix(PAL.sky, '#FFFFFF', .28); fill2 = PAL.sky; txt = inkOn(PAL.sky); }
   else { fill1 = mix(PAL.accent, '#FFFFFF', .3); fill2 = PAL.accent; txt = inkOn(PAL.accent); }
   const g = c.createLinearGradient(0, n.y - R, 0, n.y + R);
   g.addColorStop(0, fill1); g.addColorStop(1, fill2);
@@ -874,6 +904,7 @@ function drawMapNode(c, n) {
     c.beginPath(); c.ellipse(fx, fy + s * .35, s * .32, s * .45, 0, 0, 6.2832); c.fill();
     c.restore();
   }
+  if (rescue) drawMapRescue(c, n, R, unlocked);
   if (current) {
     c.strokeStyle = PAL.accent; c.lineWidth = 3;
     c.globalAlpha = .35 + (Math.sin(performance.now() / 380) + 1) / 2 * .5;

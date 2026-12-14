@@ -2026,7 +2026,8 @@ function drawLevelScene() {
        already repainted whenever the walk advances a step, so it costs
        one draw per goal rather than one per frame. */
     const walker = typeof activePet === 'function' ? activePet() : null;
-    if (walker && walked < .995) {
+    /* on a level with a peril the animal stands on the tray instead (drawPeril) */
+    if (walker && walked < .995 && !perilOn()) {
       const u = clamp(1 - walked, .04, 1);
       /* The trail runs ten pixels under the tray so it disappears behind
          the frame rather than stopping at a ruled line, and the walker
@@ -2215,8 +2216,14 @@ function skyOfPicture(im) {
 }
 
 function drawLanePicture(c, W, by, topBand, stretch, dark) {
-  const key = 'lane-' + stretch;
-  const im = typeof artImage === 'function' ? artImage(key) : null;
+  /* a rescue is played in front of its own danger's picture (art/peril-*),
+     where there is one, rather than the stretch's lane — Royal Match's
+     rescues each have a room of their own, and the lane behind a flood
+     read as a nice day with water drawn on it */
+  const pk = typeof perilKind === 'function' ? perilKind() : null;
+  const pim = pk && typeof artImage === 'function' ? artImage('peril-' + pk) : null;
+  const key = pim ? 'peril-' + pk : 'lane-' + stretch;
+  const im = pim || (typeof artImage === 'function' ? artImage(key) : null);
   if (!im || topBand < 60) return;
   const iw = im.naturalWidth, ih = im.naturalHeight;
   /* Grown to fill most of the band, not just its width.
@@ -2252,7 +2259,7 @@ function drawLanePicture(c, W, by, topBand, stretch, dark) {
   const walker = typeof activePet === 'function' ? activePet() : null;
   const pts = LANE_PATH[key];
   const walked = sceneProgress();
-  if (!walker || !pts || walked >= .995) return;
+  if (!walker || !pts || walked >= .995 || perilOn()) return;
   /* u runs 0 at the foot of the picture to 1 at the vanishing point */
   const u = clamp(walked, 0, .96) * (pts.length - 1);
   const i = Math.min(pts.length - 2, Math.floor(u)), f = u - i;

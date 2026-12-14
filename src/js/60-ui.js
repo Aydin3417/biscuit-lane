@@ -480,7 +480,7 @@ function renderHome() {
      edge showing round the button. Outside the scroller nothing can
      pass behind it. */
   const foot = $('#homeFoot');
-  foot.innerHTML = `<button class="btn primary big wide" id="playBar">${IC.play}${T('lvl_intro', { n: nextN })}${tierOf(nextN) ? ` <span class="tierChip ${tierOf(nextN)}">${IC.flame}${T(tierOf(nextN) === 'super' ? 'g_gate' : 'g_hard')}</span>` : ''}</button>`;
+  foot.innerHTML = `<button class="btn primary big wide" id="playBar">${IC.play}${T('lvl_intro', { n: nextN })}${tierOf(nextN) ? ` <span class="tierChip ${tierOf(nextN)}">${IC.flame}${T(tierOf(nextN) === 'super' ? 'g_gate' : 'g_hard')}</span>` : ''}${nextN > 0 && nextN !== DAILY_LEVEL && perilAt(nextN) ? ` <span class="tierChip rescue">${IC.heart}${T('rescue_chip')}</span>` : ''}</button>`;
   $('#playBar', foot).addEventListener('click', go);
 }
 function showMood(text) {
@@ -754,37 +754,139 @@ function paintArtCanvases(root) {
     paintGood(c, cv.dataset.art, px);
     c.restore();
   });
-  $$('canvas[data-face]', root).forEach(cv => {
+  $$('canvas[data-face]', root).forEach(cv => paintFaceCanvas(cv));
+  $$('canvas[data-body]', root).forEach(cv => paintBodyCanvas(cv));
+  if (root && root.closest && root.closest('#modals')) liveCards();
+  paintArtRest(root);
+}
+/* a canvas made ready to paint again: sized once, cleared after */
+function petCanvasCtx(cv, px, L) {
+  const d = Math.min(window.devicePixelRatio || 1, 2.5);
+  if (!L || cv.width !== Math.round(px * d)) return fitCanvas(cv, px, px);
+  const c = cv.getContext('2d');
+  c.setTransform(d, 0, 0, d, 0, 0);
+  c.clearRect(0, 0, px, px);
+  return c;
+}
+/* a portrait canvas; L is the live state, when the card it is on is up */
+function paintFaceCanvas(cv, L) {
+  {
     const px = askSize(cv, 64);
-    const c = fitCanvas(cv, px, px);
+    const c = petCanvasCtx(cv, px, L);
     /* The face fills its box. At .42 of it, with the ears counted, a
        portrait was a third of the card it sat in — the family list, the
        adoption cards and the first screen all showed a small animal in
        a lot of cream (photographed 31 Oct 2026). A head is about 1.35
        of its size from ear tip to chin and sits a fifth of that below
        the middle, so it is centred by that. */
-    const fs = px * .54;
-    c.translate(px / 2, px / 2 + fs * .2);
+    /* .54 filled the box to its edges, and a laugh, which lands with a
+       little pop now (faceLayers), took the tips of the ears off */
+    const fs = px * .50;
+    c.translate(px / 2, px / 2 + fs * .22);
     const idx = +cv.dataset.face;
     const coat = cv.dataset.coat !== undefined ? BREEDS[idx].coats[+cv.dataset.coat] : null;
-    drawFace(c, Object.assign(specOf(idx, coat, cv.dataset.eye), { hat: cv.dataset.hat, collar: cv.dataset.collar }), fs, { mouth: 'smile' });
-  });
-  $$('canvas[data-body]', root).forEach(cv => {
+    if (L) { c.translate(0, -L.bob * fs); c.rotate(L.tilt); }
+    drawFace(c, Object.assign(specOf(idx, coat, cv.dataset.eye), { hat: cv.dataset.hat, collar: cv.dataset.collar }), fs,
+      { mouth: L && L.cheer ? 'open' : 'smile', blink: L && L.blink ? 1 : 0 });
+  }
+}
+function paintBodyCanvas(cv, L) {
+  {
     const px = askSize(cv, 64);
-    const c = fitCanvas(cv, px, px);
+    const c = petCanvasCtx(cv, px, L);
     /* a list row wants a small pet in a lot of air; the win sheet wants
        the pet to be the picture. data-scale lets the caller say which */
     const k = +(cv.dataset.scale || 1);
     /* a row's pet was drawn at .40 and hung from .14, which put its ears
        above the box and left a small body in the middle of a big one */
     const rowK = k > 1 ? 1 : 1.12;
-    c.translate(px / 2, px * (k > 1 ? .20 : .33));
+    /* The card's pet (k > 1) was drawn at .62 of its box from a head line
+       at .20, and a sitting picture reaches .46 of its size above that
+       line: the ears ran off the top of the win, lose and rescue cards
+       (measured on all six breeds, 13 Dec), and a hop took more. It is
+       now at most .56 of the box, hung so the ears clear the top with
+       room for the hop and the paws and shadow clear the bottom. */
+    const big = k > 1 ? Math.min(px * .40 * k, px * .56) : 0;
+    c.translate(px / 2, k > 1 ? px * .08 + big * .58 : px * .33);
     const idx = +cv.dataset.body;
     const coat = cv.dataset.coat !== undefined ? BREEDS[idx].coats[+cv.dataset.coat] : null;
+    const sz = k > 1 ? big : px * .40 * k * rowK;
+    if (L) {
+      /* hops and squashes about the paws, which are .96 of a size down */
+      c.translate(0, .96 * sz - L.bob * sz);
+      c.scale(1 + L.sq, 1 - L.sq);
+      c.translate(0, -.96 * sz);
+    }
     drawBody(c, Object.assign(specOf(idx, coat, cv.dataset.eye),
-      { hat: cv.dataset.hat, collar: cv.dataset.collar, stage: +(cv.dataset.stage || 0) }), px * .40 * k * rowK,
-      { mouth: cv.dataset.mouth || 'smile', mood: cv.dataset.mood || undefined });
-  });
+      { hat: cv.dataset.hat, collar: cv.dataset.collar, stage: +(cv.dataset.stage || 0) }), sz,
+      L ? { mouth: L.cheer ? 'open' : (cv.dataset.mouth === 'open' ? 'smile' : cv.dataset.mouth || 'smile'),
+            mood: L.scared ? 'scared' : (cv.dataset.mood === 'scared' ? '' : cv.dataset.mood || undefined),
+            blink: L.blink ? 1 : 0, headTilt: L.tilt, breath: L.breath, shadow: !L.bob }
+        : { mouth: cv.dataset.mouth || 'smile', mood: cv.dataset.mood || undefined });
+  }
+}
+/* The animal on a card that is up moves.
+
+   Painted once, the pet on the win card, the lose card and the rescue
+   card was a photograph beside an animal that, a second before, had
+   been jumping about in the scene above the board. On a card that is up
+   it now blinks on a clock of its own; a happy one laughs and hops
+   every couple of seconds, a scared one trembles and glances away and
+   back, a calm one now and then breaks into a smile. Twenty frames a
+   second is plenty for a blink and a hop, and only the cards in
+   #modals are kept moving: the lists on the home screen stay pictures.
+   The loop stops itself when the last card goes. */
+let liveCardsOn = false;
+function liveCards() {
+  if (liveCardsOn || typeof requestAnimationFrame !== 'function' || reduceMotion()) return;
+  liveCardsOn = true;
+  let last = 0;
+  const step = now => {
+    const cvs = $$('#modals canvas[data-body], #modals canvas[data-face]');
+    if (!cvs.length) { liveCardsOn = false; return; }
+    requestAnimationFrame(step);
+    if (last && now - last < 48) return;
+    const dt = last ? Math.min(.1, (now - last) / 1000) : 0;
+    last = now;
+    const t = now / 1000;
+    cvs.forEach(cv => {
+      const L = cv._live || (cv._live = { blinkT: .6 + Math.random() * 1.5, blinkOn: 0, beat: .5 + Math.random(), u: 9, ph: Math.random() * 6 });
+      const want = cv.dataset.mood === 'happy' || cv.dataset.mouth === 'open' ? 'happy' : cv.dataset.mood === 'scared' ? 'scared' : 'calm';
+      L.blinkT -= dt;
+      if (L.blinkT <= 0) { L.blinkOn = .11; L.blinkT = Math.random() < .25 ? .22 : 1.8 + Math.random() * 2.6; }
+      L.blinkOn = Math.max(0, L.blinkOn - dt);
+      L.beat -= dt; L.u += dt;
+      if (L.beat <= 0) { L.u = 0; L.beat = want === 'happy' ? 1.6 + Math.random() : want === 'scared' ? 1.8 + Math.random() * 1.4 : 4 + Math.random() * 3; }
+      L.blink = L.blinkOn > 0; L.cheer = false; L.scared = false;
+      L.bob = 0; L.sq = 0; L.tilt = Math.sin(t * .9 + L.ph) * .015; L.breath = Math.sin(t * 2.4 + L.ph) * .5 + .5;
+      if (want === 'happy') {
+        L.cheer = !L.blink;
+        const u = L.u / .6;
+        if (u < 1) {
+          /* crouch, then up */
+          /* a hop of .16 of a size, stretched 5% at its top, put the ear
+             tips through the top of the win card's box on every size
+             measured (design/flood/endscreens.js, 13 Dec) */
+          L.sq = u < .18 ? .06 * u / .18 : -.03 * Math.sin((u - .18) / .82 * Math.PI);
+          L.bob = u < .18 ? 0 : Math.sin((u - .18) / .82 * Math.PI) * .10;
+          L.tilt += Math.sin(u * Math.PI * 2) * .025;
+        }
+      } else if (want === 'scared') {
+        L.scared = !L.blink;
+        L.tilt += Math.sin(t * 11 + L.ph) * .006;
+        /* looks away and back */
+        if (L.u < .7) L.tilt += Math.sin(L.u / .7 * Math.PI) * .05;
+        L.breath = Math.sin(t * 6 + L.ph) * .5 + .5;
+      } else if (L.u < 1.1) {
+        L.cheer = !L.blink;
+        L.tilt += Math.sin(L.u / 1.1 * Math.PI) * .03;
+      }
+      if (cv.dataset.face !== undefined) paintFaceCanvas(cv, L); else paintBodyCanvas(cv, L);
+    });
+  };
+  requestAnimationFrame(step);
+}
+function paintArtRest(root) {
   $$('canvas[data-tile]', root).forEach(cv => {
     const px = askSize(cv, 44);
     const c = fitCanvas(cv, px, px);
@@ -1294,7 +1396,7 @@ function dealHtml() {
     <div class="dealArt">${art}</div>
     <div class="dealBody">
       <b>${goodName(d.item)}${d.qty > 1 ? ' ×' + d.qty : ''}</b>
-      ${d.kind === 'food' ? foodEffect(d.item) : `<span class="dealDs">${goodDesc(d.item)}</span>`}
+      ${d.kind === 'food' ? foodEffect(d.item) : d.item.joy ? foodEffect({ joy: d.item.joy }) : ''}
       <span class="dealClock"><span id="dealClock">${dealLeft()}</span></span>
       ${d.bought ? `<span class="pill ok">${IC.check}${T('deal_bought')}</span>`
         : `<button class="btn sm price" id="dealBuy">${priceTag(d.price)}<s class="was">${d.full}</s></button>`}
@@ -1342,7 +1444,7 @@ function shopFood() {
       <div class="art"><canvas data-art="${f.id}" width="66" height="66"></canvas>
         ${(SAVE.food[f.id] || 0) ? `<span class="stock" title="${T('shop_have', { n: SAVE.food[f.id] })}">&times;${SAVE.food[f.id]}</span>` : ''}</div>
       <div class="nm">${goodName(f)}</div>
-      <div class="ds">${goodDesc(f)}</div>${foodEffect(f)}
+      ${foodEffect(f)}
       <button class="btn sm ${f.treat ? 'plum' : 'price'}" data-buy="${f.id}" data-kind="food">${priceTag(f.cost, f.treat)}</button>
     </div>`).join('')}</div>`;
 }
@@ -1353,7 +1455,7 @@ function shopToys() {
     return `<div class="good ${owned ? 'owned' : ''}">
       <div class="art"><canvas data-art="${t.id}" width="84" height="84"></canvas></div>
       <div class="nm">${goodName(t)}</div>
-      <div class="ds">${goodDesc(t)}</div>${foodEffect({ joy: t.joy })}
+      ${foodEffect({ joy: t.joy })}
       ${owned ? `<span class="pill ok" style="align-self:flex-start">${IC.check}${T('shop_owned')}</span>`
         : `<button class="btn sm price" data-buy="${t.id}" data-kind="toy">${priceTag(t.cost)}</button>`}
     </div>`;
@@ -1408,7 +1510,6 @@ function shopRoom() {
     return `<div class="good ${placed ? 'owned' : ''}">
       <div class="art"><canvas data-room="${f.id}" width="82" height="74"></canvas></div>
       <div class="nm">${goodName(f)}</div>
-      <div class="ds">${goodDesc(f)}</div>
       ${owned
         ? `<button class="btn sm ${placed ? 'ghost' : ''}" data-equip="${f.id}" data-kind="furniture">${placed ? T('shop_placed') : T('shop_place')}</button>`
         : `<button class="btn sm price" data-buy="${f.id}" data-kind="furniture">${T('shop_buy')} ${priceTag(f.cost)}</button>`}
@@ -1422,7 +1523,6 @@ function shopRoom() {
     return `<div class="good ${placed ? 'owned' : ''}">
       <div class="art"><canvas data-room="${k.id}" width="82" height="74"></canvas></div>
       <div class="nm">${goodName(k)}</div>
-      <div class="ds">${goodDesc(k)}</div>
       ${owned
         ? `<button class="btn sm ${placed ? 'ghost' : ''}" data-equip="${k.id}" data-kind="furniture">${placed ? T('shop_placed') : T('shop_place')}</button>`
         : `<button class="btn sm price" data-buy="${k.id}" data-kind="keepsake">${T('shop_buy')} ${priceTag(k.cost, true)}</button>`}
@@ -1549,7 +1649,6 @@ function renderFamily() {
     ${canAdopt ? `
     <div class="card pad16" style="display:flex;flex-direction:column;gap:11px">
       <div class="sectitle"><h3>${T('fam_adopt')}</h3></div>
-      <div style="font-size:var(--t-small);color:var(--text-faint)">${T('fam_adopt_sub')}</div>
       <div class="grid3">
         ${BREEDS.map((b, i) => ownedBreeds.indexOf(i) >= 0 ? '' : `
           <button class="choice" data-adopt="${i}" style="padding:10px 6px">
@@ -2067,8 +2166,51 @@ function preTileSet(t, on) {
   t.setAttribute('aria-pressed', on ? 'true' : 'false');
   t.innerHTML = preTileInner(t.dataset.pre, on);
 }
+/* THE RESCUE CARD. A rescue is not a level to prepare for: no boosters,
+   no goals to read, no heart. The animal, scared; what is happening to
+   it in a line; and two buttons, the second of which walks past it —
+   Royal Match offers the same skip on its King's Nightmare, and a
+   danger a player may decline is one they come back to by choice. */
+function openRescueIntro(n) {
+  const kind = perilAt(n);
+  const pet = activePet();
+  const name = pet ? pet.name : '';
+  SFX.tension(.5);
+  const m = modal(`
+    ${pet ? `<div class="winPet rescuePet ${kind}"><canvas data-body="${pet.breed}" data-coat="${pet.coat}"
+      data-eye="${petEye(pet)}" data-hat="${pet.hat}" data-collar="${pet.collar}"
+      data-stage="${petStageIdx(pet)}" data-scale="1.55" data-mouth="sad" data-mood="scared" width="132" height="132"></canvas></div>` : ''}
+    <h2>${T(PERIL_TEXT[kind].title, { name: name })}</h2>
+    <p style="color:var(--text-dim)">${T(PERIL_TEXT[kind].sub)}</p>
+    <div class="row">
+      <button class="btn ghost" id="rSkip">${T('rescue_skip')}</button>
+      <button class="btn primary" id="rGo">${IC.heart}${T('rescue_go')}</button>
+    </div>
+  `);
+  m.el.classList.add('rescueCard', kind);
+  paintArtCanvases(m.el);
+  $('#rGo', m.el).addEventListener('click', () => {
+    m.close();
+    track('rescue_start', { n: n, kind: kind });
+    setScreen('game');
+    startLevel(n, { perks: [] });
+  });
+  $('#rSkip', m.el).addEventListener('click', () => { m.close(); skipRescue(n); });
+}
+/* past it without playing: the lane moves on, the node keeps its face
+   until the animal is saved (drawMapRescue, 50-room.js) */
+function skipRescue(n) {
+  track('rescue_skip', { n: n, kind: perilAt(n) });
+  SAVE.reached = Math.max(SAVE.reached, n + 1);
+  persist(true);
+  if (SCREEN === 'game') { leaveLevel(); return; }
+  if (SCREEN === 'home') renderHome();
+  if (SCREEN === 'map') { mapLayout(); scrollMapToCurrent(true); }
+  syncPurse();
+}
 function openLevelIntro(n) {
   heartTick();
+  if (n !== DAILY_LEVEL && perilAt(n)) { openRescueIntro(n); return; }
   const def = levelDef(n);
   const pet = activePet();
   const perks = perksFor(pet);
@@ -2105,7 +2247,7 @@ function openLevelIntro(n) {
   let adRockets = 0;
 
   const m = modal(`
-    <div class="eyebrow">${chapterName(n)} · ${T('lvl_intro', { n })} · ${T('lvl_moves', { n: def.moves + adaptMoves(n, def.moves, (SAVE.tries && SAVE.tries[n]) || 0) + (perks.reduce((a, p) => a + (p.id === 'moves' || p.id === 'bondmoves' || p.id === 'trait' ? p.v : 0), 0)) })}${SAVE.scores[n] ? ' · ' + T('map_best', { n: fmt(SAVE.scores[n]) }) : ''}${def.sig ? ' · ' + T('lvl_sig') : ''}</div>
+    <div class="eyebrow">${chapterName(n)} · ${T('lvl_intro', { n })} · ${T('lvl_moves', { n: def.moves + (def.peril ? PERIL.moves : 0) + adaptMoves(n, def.moves, (SAVE.tries && SAVE.tries[n]) || 0) + (perks.reduce((a, p) => a + (p.id === 'moves' || p.id === 'bondmoves' || p.id === 'trait' ? p.v : 0), 0)) })}${SAVE.scores[n] ? ' · ' + T('map_best', { n: fmt(SAVE.scores[n]) }) : ''}${def.sig ? ' · ' + T('lvl_sig') : ''}</div>
     <h2>${T('lvl_goals')}</h2>
     ${def.gate ? `<div class="goalItem gateNote">
       <span style="width:32px;display:grid;place-items:center;color:var(--rose)">${IC.flame}</span>
@@ -2115,6 +2257,10 @@ function openLevelIntro(n) {
       <canvas data-face="${s.breed}" data-coat="${s.coat}" width="44" height="44"></canvas>
       <span class="t"><b>${T('stray_gate_t')}</b>${T('stray_gate_s', { name: s.name })}</span>
     </div>`; })() : ''}
+    ${def.peril && activePet() ? `<div class="goalItem rescueNote ${def.peril}">
+      <span style="width:32px;display:grid;place-items:center;color:var(--sky, #3E9BD8)">${IC.heart}</span>
+      <span class="t"><b>${T(PERIL_TEXT[def.peril].title, { name: activePet().name })}</b>${T(PERIL_TEXT[def.peril].sub)}</span>
+    </div>` : ''}
     ${tierOf(n) && !SAVE.stars[n] ? `<div class="goalItem gateNote${isSuperHard(n) ? ' superNote' : ''}">
       <span style="width:32px;display:grid;place-items:center;color:var(${isSuperHard(n) ? '--plum' : '--rose'})">${IC.flame}</span>
       <span class="t"><b>${T(isSuperHard(n) ? 'super_t' : 'hard_t')}</b>${T('hard_s', { n: Math.round(((isSuperHard(n) ? ECON.superPay : ECON.hardPay) - 1) * 100) })}</span>
@@ -2137,7 +2283,7 @@ function openLevelIntro(n) {
       ${perks.length
         ? `<span class="perkchips">${perkChips(perks).map(x => `<span class="pill ok">${x}</span>`).join('')}</span>`
         : T('care_perks')}
-      <span class="chargedBy">${T('lvl_charges')} ${castName(favType(def.types))}</span></span>
+</span>
     </div>` : ''}
     <div class="eyebrow">${T('lvl_boosters')}</div>
     <div class="preRow">${PRE_BOOSTERS.map(preTileHtml).join('')}</div>
@@ -2691,7 +2837,7 @@ function showWin() {
       data-eye="${petEye(pet)}" data-hat="${pet.hat}" data-collar="${pet.collar}"
       data-stage="${petStageIdx(pet)}" data-scale="1.55" data-mouth="open" data-mood="happy" width="116" height="116"></canvas></div>` : ''}
     <div class="starsRow">${[0, 1, 2].map(i => `<span class="s" data-i="${i}">${i < stars ? IC.star : IC.starOut}</span>`).join('')}</div>
-    <h2>${T('win_t')}</h2>
+    <h2>${G.def && G.def.peril && pet ? T('rescue_saved', { name: pet.name }) : T('win_t')}</h2>
     <p>${T('lvl_intro', { n })} · <span class="num" id="wScore">0</span></p>
     ${newBest && prevBest ? `<p style="color:var(--accent-strong)"><b>${T('win_new_best')}</b></p>`
       : prevBest ? `<p style="color:var(--text-dim)">${T('map_best', { n: fmt(prevBest) })}</p>` : ''}
@@ -2703,7 +2849,6 @@ function showWin() {
     </div>
     ${homeStars ? `<p class="winHome">${T('win_home', { n: homeStars })}</p>` : ''}
     ${evOpen() && G.n > 0 ? (() => { const st = evState(); const nx = evCollectNext(st); return `<p class="winEvent">${T('ev_collect_t', { breed: breedName(evBreed(st.week)) })}: <b class="num">${Math.min(st.got, nx.need)} / ${nx.need}</b>${evRaceOn() && !st.raced ? ' · ' + T('ev_race_t') + ': <b class="num">' + st.run + ' / ' + EV_RACE.need + '</b>' : ''}</p>`; })() : ''}
-    ${first ? '' : `<p style="color:var(--text-faint);font-size:var(--t-micro);margin-top:-4px">${T('win_replay')}</p>`}
     ${first && coins > 0 && ADS.offer('double') ? adCta('wDouble', { coins: coins * 2, treats: 1 }, T('ad_double', { n: coins * 2 }), '×3') : ''}
     ${wonBadges.length ? `<div class="goalItem winBadges"><span class="rosette fam-${wonBadges[0].fam}">${IC[wonBadges[0].icon] || IC.crown}</span>
       <span class="t"><b>${T('win_badges', { names: wonBadges.map(badgeName).join(', ') })}</b></span>
@@ -2713,7 +2858,6 @@ function showWin() {
         <small>${T('store_jar_full', { n: jarState().fill })}</small></span>
       <button class="btn sm" id="wJar">${T('store_jar_open')}</button>
     </div>` : ''}
-    ${pet ? `<p>${T('win_petline', { name: pet.name })}</p>` : ''}
     <div class="row">
       <button class="btn ghost" id="wMap">${T('to_map')}</button>
       <button class="btn primary" id="wNext">${T('keep_going')}</button>
@@ -2926,7 +3070,9 @@ function showLose() {
      between "I made a mistake" and "the game cheated". One line, by the
      kind of goal, in the reference sheet's own voice. */
   const worst = short.slice().sort((a, b) => (a.have / a.g.need) - (b.have / b.g.need))[0];
-  const tip = worst ? T('lose_tip_' + worst.g.kind) : '';
+  const tip = G.perilLost ? T(perilText('tip')) : worst ? T('lose_tip_' + worst.g.kind) : '';
+  /* the peril won, not the moves: the card says so, and the carry-on pushes it back */
+  const carryLbl = G.perilLost ? T(perilText('carry')) : '+' + ECON.continueMoves + ' ' + T('lose_moves');
   /* the first carry-on at its price, the second at the higher one */
   const price = (G.extras || 0) === 0 ? ECON.continueTreats : ECON.continueTreats2;
   const coinPrice = (G.extras || 0) === 0 ? ECON.continueCoins : ECON.continueCoins2;
@@ -2958,9 +3104,9 @@ function showLose() {
   const m = modal(`
     ${pet ? `<div class="winPet"><canvas data-body="${pet.breed}" data-coat="${pet.coat}"
       data-eye="${petEye(pet)}" data-hat="${pet.hat}" data-collar="${pet.collar}"
-      data-stage="${petStageIdx(pet)}" data-scale="1.55" data-mouth="sad" data-mood="tired" class="sag" width="116" height="116"></canvas></div>`
+      data-stage="${petStageIdx(pet)}" data-scale="1.55" data-mouth="sad" data-mood="scared" class="sag" width="116" height="116"></canvas></div>`
       : `<span style="color:var(--text-faint);width:52px;height:52px;align-self:center">${IC.starOut}</span>`}
-    <h2>${T('lose_t')}</h2>
+    <h2>${G.perilLost && pet ? T(perilText('lost'), { name: pet.name }) : T('lose_t')}</h2>
     <p>${close ? `<b style="color:var(--accent-strong)">${T('lose_close')}</b> ` : ''}<span style="color:var(--text-dim)">${T('lose_s')}</span></p>
     <div class="goalList">
       ${short.map(({ g, have }) => `<div class="goalItem">${goalIconHtml(g.kind, g.arg)}
@@ -2970,7 +3116,7 @@ function showLose() {
         </span></span>
       </div>`).join('')}
     </div>
-    ${tip ? `<p style="font-size:var(--t-micro);color:var(--text-dim);margin-top:-4px"><b style="color:var(--text)">${T('lose_why')}:</b> ${tip}${pet ? ' ' + T('lose_petline', { name: pet.name }) : ''}</p>` : (pet ? `<p style="font-size:var(--t-micro);color:var(--text-dim)">${T('lose_petline', { name: pet.name })}</p>` : '')}
+    ${tip ? `<p style="font-size:var(--t-micro);color:var(--text-dim);margin-top:-4px"><b style="color:var(--text)">${T('lose_why')}:</b> ${tip}</p>` : ''}
     ${G.runAtRisk ? `<div class="goalItem runNote">
       <span style="width:32px;display:grid;place-items:center;color:var(--rose)">${IC.flame}</span>
       <span class="t"><b>${T('run_lost', { n: G.runAtRisk })}</b>${(G.extras || 0) < 2 && worthCarryingOn ? T('run_lost_keep') : ''}</span>
@@ -2978,13 +3124,13 @@ function showLose() {
     ${!offered ? '' : `
     ${walletHtml()}
     <div class="carryKeys">
-      <button class="btn primary big" id="lCoins" data-cost-coins="${coinPrice}">+${ECON.continueMoves} ${T('lose_moves')} <span class="price">${IC.coin}${coinPrice}</span></button>
-      <button class="btn plum big" id="lExtra" data-cost-treats="${price}">+${ECON.continueMoves} ${T('lose_moves')} <span class="price">${IC.treat}${price}</span></button>
+      <button class="btn primary big" id="lCoins" data-cost-coins="${coinPrice}">${carryLbl} <span class="price">${IC.coin}${coinPrice}</span></button>
+      <button class="btn plum big" id="lExtra" data-cost-treats="${price}">${carryLbl} <span class="price">${IC.treat}${price}</span></button>
     </div>
     <p class="carryNote" id="lExtraSub">${short2 ? T('lose_extra_short', { n: price, have: SAVE.treats }) : ''}</p>` + (!(G.extras || 0) && ADS.offer('carry') ? `
     ${adCta('lAd', { moves: ECON.adMoves }, T('ad_watch', { n: ECON.adMoves }) + ' · ' + T('ad_go'))}` : '')}
     <div class="row">
-      <button class="btn ghost" id="lMap">${T('to_map')}</button>
+      <button class="btn ghost" id="lMap">${G.perilLost ? T('rescue_skip') : T('to_map')}</button>
       <button class="btn${offered ? '' : ' primary'}" id="lRetry">${T('retry')}</button>
     </div>
   `, { dismissable: false });
@@ -3024,6 +3170,7 @@ function showLose() {
     G.extras = (G.extras || 0) + 1;
     G.over = false; G.busy = false;
     G.moves = ECON.continueMoves;
+    perilCarry();
     syncHud();
     SFX.coin();
   }
@@ -3042,16 +3189,24 @@ function showLose() {
     G.extras = (G.extras || 0) + 1;
     G.over = false; G.busy = false;
     G.moves = ECON.adMoves;
+    perilCarry();
     syncHud();
     SFX.coin();
   });
   /* The heart this attempt paid is lost when the player walks away from
      the card, not when it opens: a carry-on continues the same attempt,
      and a win after one gives the heart back like any other win. */
-  $('#lMap', m.el).addEventListener('click', () => { forfeitHeart(); m.close(); leaveLevel(); });
+  /* a rescue lost is passed by or tried again, and neither costs a heart:
+     none was paid for it (openRescueIntro) */
+  const rescue = !!(G.def && G.def.peril);
+  $('#lMap', m.el).addEventListener('click', () => {
+    forfeitHeart(); m.close();
+    if (rescue) skipRescue(G.n); else leaveLevel();
+  });
   $('#lRetry', m.el).addEventListener('click', () => {
     m.close();
     forfeitHeart();
+    if (rescue) { startLevel(G.n, { perks: [], reseed: Math.floor(Math.random() * 9999) }); return; }
     if (!spendHeart()) { noHeartsSheet(); leaveLevel(); return; }
     syncPurse();
     const pet2 = activePet();
@@ -3303,13 +3458,11 @@ function openDailyGift() {
   const m = modal(`
     <span style="color:var(--accent-strong);width:56px;height:56px;align-self:center">${IC.gift}</span>
     <h2>${T('daily_t')}</h2>
-    <p>${T('daily_s', { n: SAVE.streak })}</p>
     <div class="rewardRow">${bits.join('')}</div>
     <div class="divide"></div>
     <div class="eyebrow">${T('daily_ladder')}</div>
     ${giftLadder(day)}
     <p class="ladderNote">${tom || T('daily_best_day')}</p>
-    <p class="ladderMiss">${T('daily_miss')}</p>
     ${(reward.coins || reward.treats) && ADS.offer('gift') ? adCta('dgAd', { coins: reward.coins || 0, treats: reward.treats || 0 }, T('ad_twice'), '×2') : ''}
     <button class="btn primary wide" id="dgOk">${T('daily_take')}</button>
   `, { dismissable: false });
@@ -3373,7 +3526,7 @@ function openSettings() {
   SFX.tap();
   const row = (id, label, sub, on) => `
     <button class="switchRow" data-toggle="${id}">
-      <span class="lb">${label}<small>${sub}</small></span>
+      <span class="lb">${label}${sub ? `<small>${sub}</small>` : ''}</span>
       <span class="sw2 ${on ? 'on' : ''}"></span>
     </button><div class="divide"></div>`;
   /* THREE GROUPS, NOT ONE LIST. Eleven rows in one card, with the two
@@ -3386,16 +3539,16 @@ function openSettings() {
     <h2>${T('set_t')}</h2>
     <div class="eyebrow setEyebrow">${T('set_sec_game')}</div>
     <div class="card setCard">
-      ${row('sound', T('set_sound'), T('set_sound_s'), SAVE.settings.sound)}
-      ${row('music', T('set_music'), T('set_music_s'), SAVE.settings.music !== false)}
-      ${row('haptics', T('set_haptics'), T('set_haptics_s'), SAVE.settings.haptics)}
-      ${row('marks', T('set_marks'), T('set_marks_s'), SAVE.settings.marks)}
+      ${row('sound', T('set_sound'), '', SAVE.settings.sound)}
+      ${row('music', T('set_music'), '', SAVE.settings.music !== false)}
+      ${row('haptics', T('set_haptics'), '', SAVE.settings.haptics)}
+      ${row('marks', T('set_marks'), '', SAVE.settings.marks)}
       ${NOTIFY.ready() ? row('notify', T('set_notify'), T('set_notify_s'), SAVE.settings.notify) : ''}
     </div>
     <div class="eyebrow setEyebrow">${T('set_sec_look')}</div>
     <div class="card setCard">
       <div class="switchRow themeRow">
-        <span class="lb">${T('set_theme')}<small>${T('set_theme_s')}</small></span>
+        <span class="lb">${T('set_theme')}</span>
         <span class="seg" id="segTheme">
           <button data-th="auto" class="${SAVE.settings.theme === 'auto' ? 'on' : ''}">${T('set_auto')}</button>
           <button data-th="light" class="${SAVE.settings.theme === 'light' ? 'on' : ''}">${T('set_day')}</button>

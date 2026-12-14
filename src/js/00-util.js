@@ -282,6 +282,7 @@ function ellipse(c, x, y, rx, ry, rot) {
 
 /* ---------- icons (inline svg strings) ---------- */
 const IC = {
+  clock: '<svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="13" r="8" stroke="currentColor" stroke-width="2.2"/><path d="M12 9v4.4l2.8 1.8M9.5 2.8h5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   heart: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 21s-7.5-4.7-9.5-9C.9 8.4 2.6 4.6 6.2 4c2.2-.4 4.2.7 5.3 2.3 1.1-1.6 3-2.7 5.2-2.3 3.7.6 5.4 4.4 3.8 8-2 4.3-8.5 9-8.5 9z"/></svg>',
   coin: '<svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" fill="currentColor" opacity=".22"/><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2"/><path d="M12 7.2v9.6M9.4 9.4c0-1 1.1-1.8 2.6-1.8s2.6.6 2.6 1.6c0 2.4-5.2 1.2-5.2 3.6 0 1.1 1.2 1.8 2.6 1.8s2.6-.7 2.6-1.7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>',
   treat: '<svg viewBox="0 0 24 24" fill="none"><path d="M6.5 9.5 4.3 7.3a2.3 2.3 0 1 1 3-3l2.2 2.2M17.5 14.5l2.2 2.2a2.3 2.3 0 1 1-3 3l-2.2-2.2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><rect x="5.4" y="8.2" width="13.2" height="7.6" rx="3.8" transform="rotate(45 12 12)" fill="currentColor" opacity=".25"/><rect x="5.4" y="8.2" width="13.2" height="7.6" rx="3.8" transform="rotate(45 12 12)" stroke="currentColor" stroke-width="2"/></svg>',

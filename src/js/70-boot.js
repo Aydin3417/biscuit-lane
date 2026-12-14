@@ -462,6 +462,8 @@ if (BL_OPEN) window.BL = {
   track, TRACK, ADS, earnTreatsSheet, EV, KIT,
   dailyState, dailyDone, dailyLevel, dayNumber, DAILY_LEVEL, startDailyWalk,
   setLang,
+  /* the peril trial (40-game.js): its numbers, and where the level's one stands */
+  peril: { get P() { return PERIL; }, sync: floodSync, danger: perilDanger, progress: perilProgress, reached: perilReached, kind: perilKind, frostShare, step: perilStep },
   /* nap time: the board in play, and the way in */
   nap: { get s() { return NS; }, open: openNap, make: napMake, level: napLevel, daily: napDaily, hint: napHint, refresh: napRefresh, header: napHeader },
   /* the drawing itself, so an art pass can render a sheet of every

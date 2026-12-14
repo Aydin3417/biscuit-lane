@@ -2081,6 +2081,7 @@ function levelDef(n, ref, forceKind) {
       def = Object.assign({}, def, { map });
     }
     def.gate = isGate(n);
+    def.peril = perilAt(n);
     /* The live correction (14-tune.js), if there is one, goes on a copy:
        normaliseGoals hands back the table's own row, and adding to it in
        place would add again on every call. Untuned, the row itself. */
@@ -2490,7 +2491,7 @@ function levelDef(n, ref, forceKind) {
 
   /* the live correction last, after the goals were sized to the budget:
      it is a change to how much room the player has, not to the level */
-  const def = { n, w, h, types, moves: tuneMoves(n, moves), goals, base, map, gate: isGate(n) };
+  const def = { n, w, h, types, moves: tuneMoves(n, moves), goals, base, map, gate: isGate(n), peril: perilAt(n) };
   if (sig) def.sig = sig.id;
   if (bones.length) def.bones = bones;
   const hungry = (ref || sig) ? null : lateHungry(n, kind);

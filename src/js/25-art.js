@@ -113,7 +113,7 @@ function drawPip(c, kind, x, y, r, col) {
 /* how wide the pupil opens, by mood */
 const PUPIL_DILATE = {
   happy: 1.16, content: 1, hungry: 1.12, lonely: .94,
-  dirty: .95, bored: .86, tired: .80, sleeping: .78
+  dirty: .95, bored: .86, tired: .80, sleeping: .78, scared: .7
 };
 
 const EAR_POSE = {
@@ -279,7 +279,7 @@ function lookOf(spec) { return FACE_LOOK[spec.breed.id] || FACE_LOOK.marmalade; 
    expression it does not have. */
 const BLUSH_BY_MOOD = {
   happy: 1.35, content: 1, hungry: .85, lonely: .55,
-  dirty: .55, bored: .5, tired: .4, sleeping: .7
+  dirty: .55, bored: .5, tired: .4, sleeping: .7, scared: .3
 };
 function drawBlush(c, spec, s, o) {
   const k = BLUSH_BY_MOOD[(o && o.mood) || 'content'];
@@ -443,6 +443,8 @@ function petPic(spec, kind) {
   if (ci < 0 || !PET_HEAD[b.id][ci]) return null;
   const base = 'pet-' + b.id + (ci ? '-c' + ci : '');
   const im = artImage(base + '-' + kind);
+  /* the scared head is newer than the others: a coat without one shows its calm head */
+  if (!im && kind === 'scared') return petPic(spec, 'idle');
   if (!im || kind !== 'idle' || ownEyes(spec)) return im;
   return tintEyes(base, im, spec.eyes);
 }
@@ -483,20 +485,68 @@ function tintEyes(base, im, hex) {
   eyeTintCache.set(id, cv);
   return cv;
 }
-/* the three heads there are, picked from what the drawing would have been
-   asked for: shut eyes for a blink or sleep, the laugh for an open mouth */
+/* the four heads there are, picked from what the drawing would have been
+   asked for: shut eyes for a blink or sleep, the laugh for an open mouth,
+   wide eyes when it is in danger (a peril, 40-game.js) */
 function petPicFace(o) {
   if ((o.blink || 0) >= .5 || o.mood === 'sleeping') return 'blink';
+  if (o.mood === 'scared') return 'scared';
   return o.mouth === 'open' ? 'cheer' : 'idle';
+}
+/* A change of face is a crossfade, not a cut.
+
+   Four pictures a head is all there is, and swapped on the frame the
+   mood changed the animal snapped from one to the next like a slide
+   show — Emre's word for it was "always the same face". Faded over
+   about a fifth of a second (a blink over a fourteenth, since a slow
+   blink reads as sleepy) the same four pictures read as one face moving.
+   The new face is laid over the old one rather than both at half, which
+   would let the scene show through the middle of the fade; and a face
+   that arrives with feeling (the laugh, the fright) lands with a small
+   pop. Kept per canvas, so one animal drawn in two places at once keeps
+   two faces. */
+const FACE_FADE = { blink: .07, other: .2 };
+const faceState = typeof WeakMap === 'function' ? new WeakMap() : null;
+function faceNow() { return (typeof performance !== 'undefined' ? performance.now() : Date.now()) / 1000; }
+function faceLayers(c, spec, kind) {
+  const cur = petPic(spec, kind);
+  if (!cur || !faceState || !c || !c.canvas) return { cur, prev: null, a: 1, pop: 0 };
+  let m = faceState.get(c.canvas);
+  if (!m) { m = new Map(); faceState.set(c.canvas, m); }
+  const key = spec.breed.id + '|' + coatIdx(spec) + '|' + spec.eyes;
+  const now = faceNow();
+  let f = m.get(key);
+  if (!f) { f = { kind, im: cur, prevIm: null, at: -9, dur: .2, popAt: -9 }; m.set(key, f); }
+  if (f.kind !== kind) {
+    f.prevIm = f.im;
+    f.dur = kind === 'blink' || f.kind === 'blink' ? FACE_FADE.blink : FACE_FADE.other;
+    f.at = now;
+    if (kind === 'cheer' || kind === 'scared') f.popAt = now;
+    f.kind = kind;
+  }
+  f.im = cur;
+  const p = clamp((now - f.at) / f.dur, 0, 1);
+  const e = p * p * (3 - 2 * p);
+  const pt = now - f.popAt;
+  const pop = pt >= 0 && pt < .32 ? Math.sin(pt / .32 * Math.PI) * .035 * (1 - pt / .32) : 0;
+  return { cur, prev: p < 1 && f.prevIm !== cur ? f.prevIm : null, a: e, pop };
 }
 /* The board's tile sprites are built once and kept. One built before the
    picture decoded is a drawn tile, and would stay one for the session. */
 EV.on('art', key => { if (/^pet-/.test(key)) spriteCache.clear(); });
 function drawFacePicture(c, spec, s, o, im) {
   const w = s * PIC_FACE;
+  const L = faceLayers(c, spec, petPicFace(o));
   c.save();
+  const ga = c.globalAlpha;
   if (o.squash) c.scale(1 + o.squash, 1 - o.squash);
-  c.drawImage(im, -w / 2, s * PIC_FACE_Y - w / 2, w, w);
+  if (L.pop) { c.translate(0, s * .3); c.scale(1 + L.pop, 1 + L.pop * .8); c.translate(0, -s * .3); }
+  if (L.prev) {
+    c.drawImage(L.prev, -w / 2, s * PIC_FACE_Y - w / 2, w, w);
+    c.globalAlpha *= L.a;
+  }
+  c.drawImage(L.cur || im, -w / 2, s * PIC_FACE_Y - w / 2, w, w);
+  c.globalAlpha = ga;
   if (spec.hat) drawHat(c, spec.hat, spec, s);
   c.restore();
 }

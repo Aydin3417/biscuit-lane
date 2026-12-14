@@ -201,7 +201,10 @@ function displace(cx, cy) {
 const FLOATS = [];
 function fxText(x, y, text, o) {
   o = o || {};
-  FLOATS.push({
+  /* a float with a tag replaces the one before it: the one there goes
+     straight to its last tenth of a second and fades */
+  if (o.tag) FLOATS.forEach(f => { if (f.tag === o.tag) f.t = Math.max(f.t, f.ttl - .12); });
+  FLOATS.push({ tag: o.tag,
     x, y, vx: o.vx || rnd(-14, 14), vy: o.vy === undefined ? -130 : o.vy,
     t: 0, ttl: o.ttl || 1.05, text: String(text),
     col: o.col || '#FFFFFF', size: o.size || 20, weight: o.weight || 800,

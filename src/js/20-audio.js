@@ -626,6 +626,21 @@ const SFX = {
       tone({ f: rnd(600, 1400), f2: rnd(1600, 2600), dur: .12, type: 'sine', gain: .05, delay: rnd(.02, .3), send: .35 });
     }
   },
+  /* the water coming up a row: a low wash and a few bubbles, lower and
+     louder the nearer it is to the animal (the flood, 40-game.js) */
+  gurgle(level) {
+    const k = clamp(level || 0, 0, 1);
+    noiseBurst({ fc: 520 - k * 180, fc2: 260, dur: .42, gain: .07 + k * .05, filter: 'lowpass', q: 1.2, send: .25 });
+    for (let i = 0; i < 3; i++) {
+      tone({ f: rnd(220, 420) - k * 80, f2: rnd(500, 800), dur: .07, type: 'sine', gain: .035, delay: .08 + i * rnd(.07, .12), send: .3 });
+    }
+  },
+  /* a burning fuse: crackle, higher and busier as the spark gets near */
+  fizz(level) {
+    const k = clamp(level || 0, 0, 1);
+    noiseBurst({ fc: 5200 + k * 1800, fc2: 3800, dur: .35, gain: .05 + k * .04, q: 2, send: .15 });
+    for (let i = 0; i < 6 + k * 6; i++) noiseBurst({ fc: rnd(3000, 9000), dur: .018, gain: .06, q: 8, delay: rnd(0, .35), send: .1 });
+  },
   snore() {
     tone({ f: 92, f2: 66, dur: .8, type: 'sawtooth', gain: .07, filter: 'lowpass', fc: 240 });
     noiseBurst({ fc: 300, fc2: 160, dur: .7, gain: .04, filter: 'lowpass', q: 3 });

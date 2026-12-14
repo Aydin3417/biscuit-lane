@@ -21,6 +21,7 @@ const G = {
   extras: 0,                        /* carry-ons taken this attempt, at most two */
   cursor: null, keyMode: false,     /* keyboard play */
   creepTick: 0,
+  flood: 0, perilLost: false, perilWon: 0,   /* a peril (perilOn): the flood's rows of water, and how it ended */
   epoch: 0,                         /* bumped by every startLevel */
   finale: false, finaleSkip: false  /* the leftover-move fireworks, and a tap to hurry them */
 };
@@ -63,6 +64,7 @@ function snapshotLevel() {
     extras: G.extras || 0, rescued: G.rescued, creepTick: G.creepTick, hungryN: G.hungryN || 0,
     pupQueue: B.pupQueue || 0, startedAt: G.startedAt, bestChain: G.bestChain,
     goals: G.goals.map(g => g.have),
+    ...perilSave(),
     cells: B.cell.map(row => row.map(c => [c.hole ? 1 : 0, c.crate, c.mud, c.ice, c.bram, c.mole, c.moleT || 0,
       c.tile ? c.tile.type : null, c.tile ? c.tile.sp : 0,
       /* 9-12, added with the bones, mice, toy boxes and hungry faces;
@@ -194,9 +196,15 @@ function boardCellFor(wrap, B) {
   if (!wrap || !B || wrap.clientWidth <= 0) return 0;
   const W = wrap.clientWidth, H = wrap.clientHeight;
   const roomy = W >= 600 && H >= 760;
+  /* A rescue level needs the lane above the board for the animal. On a
+     phone held upright the board is held by the width and leaves 200 px
+     or more up there anyway; on a wide window or an iPad on its side it
+     is held by the height and left none, and the animal stood off the
+     top of the screen (12 Dec 2026, a 1024x768 pane). */
+  const lane = typeof perilOn === 'function' && perilOn() ? clamp(H * .27, 110, 230) : 0;
   return Math.max(22, Math.floor(Math.min(
     (W - 6 - BOARD_PAD * 2) / B.w,
-    ((roomy ? H * .76 : H) - 6 - BOARD_PAD * 2) / B.h)));
+    (Math.min(roomy ? H * .76 : H, H - lane) - 6 - BOARD_PAD * 2) / B.h)));
 }
 function layoutBoard() {
   const wrap = $('#boardWrap');
@@ -213,6 +221,7 @@ function layoutBoard() {
   G.ox = pad; G.oy = pad;
   G.ctx = fitCanvas(cv, G.cw, G.ch);
   G.compCtx = fitCanvas($('#compCanvas'), 50, 50);
+  perilLayout(wrap, cv);
   clearSprites();
   drawLevelScene();
   warmSprites();
@@ -303,10 +312,20 @@ function burst(r, c, col, n, power) {
 function ring(r, c, col) {
   G.rings.push({ x: cellX(c) + G.cell / 2, y: cellY(r) + G.cell / 2, life: 0, max: .42, col });
 }
+/* Where a bought or given special may be laid: a plain tile the player
+   can see and move. Ice was always left out; brambles and mud were not,
+   and on level 24 (13 Dec) two of the four specials Emre had bought —
+   a rocket and the pet's own — were dealt under thorns, where they could
+   neither be seen nor swapped: paid for and gone. Nor on the top row,
+   where it is the first thing a cascade moves. */
+function giftSpot(cell, r) {
+  return cell.tile && cell.tile.type >= 0 && cell.tile.sp === SP.NONE && !cell.tile.hungry &&
+    cell.ice === 0 && !(cell.bram > 0) && !(cell.mud > 0) && !(cell.crate > 0) && !cell.mouse && r > 0;
+}
 /* grid-addressed wrapper over the physics layer's floating text */
-function cellFloat(r, c, text, col, size) {
+function cellFloat(r, c, text, col, size, tag) {
   const [x, y] = cellFX(r, c);
-  FX.text(x, y, text, { col: col || PAL.text, size: size || 15 });
+  FX.text(x, y, text, { col: col || PAL.text, size: size || 15, tag });
 }
 function beam(r, c, dir) { G.beams.push({ r, c, dir, life: 0, max: .34 }); }
 
@@ -331,6 +350,14 @@ function startLevel(n, opts) {
      level table reaching into the save to find out how far you got */
   G.def = n === DAILY_LEVEL ? dailyLevel(SAVE.reached) : levelDef(n);
   const res = opts.resume || null;
+  /* a peril is laid over a level rather than being one of its own:
+     a copy of the definition, so the table's own stays as it was */
+  /* the table's own (perilAt, 11-design.js) unless the caller names one,
+     or names none with peril: false */
+  const perilK = res ? (res.peril || (res.flooded ? 'flood' : null))
+    : opts.peril === false ? null : (opts.peril || (opts.flood ? 'flood' : null) || PERIL_TRIAL || G.def.peril || null);
+  if (perilK && PERIL_KINDS.includes(perilK)) G.def = rescueDef(G.def, perilK);
+  else if (G.def.peril) G.def = Object.assign({}, G.def, { peril: null });
   G.startedAt = res ? (res.startedAt || now()) : now();
   /* which attempt at this level, not how many levels ever: the number a
      wall shows up in is attempts per level */
@@ -338,14 +365,15 @@ function startLevel(n, opts) {
   /* the budget that follows the player (adaptMoves, 15-save.js), read
      before anything is added to it; a resumed level keeps what it had */
   const tries = n > 0 ? ((SAVE.tries && SAVE.tries[n]) || 1) : 0;
-  const adapt = res || n <= 0 ? 0 : adaptMoves(n, G.def.moves, tries - 1);
+  const adapt = res || n <= 0 || G.def.peril ? 0 : adaptMoves(n, G.def.moves, tries - 1);
   /* this attempt counts towards the form only if it is the first at a
      level not yet cleared, and only once (noteForm) */
-  G.formOpen = !res && n > 0 && tries === 1 && !SAVE.stars[n];
+  G.formOpen = !res && n > 0 && tries === 1 && !SAVE.stars[n] && !G.def.peril;
   track('level_start', { n: n, moves: G.def.moves + adapt, adapt: adapt, attempt: tries, tries: (SAVE.stats.played || 0), resumed: !!res });
   G.B = makeBoard(G.def, n * 104729 + (opts.reseed || 0));
   G.B.pupQueue = 0;
   if (res) restoreBoard(G.B, res);
+  perilStart(res && res.flooded && res.perilV == null ? Object.assign({ perilV: res.flood }, res) : res);
   const pet = activePet();
   const perks = res ? [] : (opts.perks || []);
   let moves = res ? res.moves : G.def.moves + adapt;
@@ -423,13 +451,15 @@ function startLevel(n, opts) {
   for (let i = 0; i < gifts; i++) lay.push(Math.random() < .5 ? SP.ROW : SP.COL);
   for (let i = 0; i < (st.bomb || 0); i++) lay.push(SP.BOMB);
   for (let i = 0; i < (st.star || 0); i++) lay.push(SP.RAIN);
+  G.giftCells = [];
   if (!res && lay.length) {
     const spots = [];
-    eachCell(G.B, (cell, r, c) => { if (cell.tile && cell.tile.type >= 0 && cell.tile.sp === SP.NONE && cell.ice === 0) spots.push([r, c]); });
+    eachCell(G.B, (cell, r, c) => { if (giftSpot(cell, r)) spots.push([r, c]); });
     lay.forEach(sp => {
       if (!spots.length) return;
       const [r, c] = spots.splice(Math.floor(Math.random() * spots.length), 1)[0];
       G.B.cell[r][c].tile.sp = sp;
+      G.giftCells.push([r, c]);
     });
   }
   /* The win streak's gifts, on a level not yet cleared: a rocket, two,
@@ -440,7 +470,7 @@ function startLevel(n, opts) {
   G.runAtRisk = 0;
   if (!res && n !== DAILY_LEVEL && !SAVE.stars[n] && SAVE.winRun > 0) {
     const spots = [];
-    eachCell(G.B, (cell, r, c) => { if (cell.tile && cell.tile.type >= 0 && cell.tile.sp === SP.NONE && cell.ice === 0) spots.push([r, c]); });
+    eachCell(G.B, (cell, r, c) => { if (giftSpot(cell, r)) spots.push([r, c]); });
     winRunGifts(SAVE.winRun, isGate(n)).forEach(g => {
       if (!spots.length) return;
       const [r, c] = spots.splice(Math.floor(Math.random() * spots.length), 1)[0];
@@ -449,8 +479,10 @@ function startLevel(n, opts) {
          of fifteen moves to eight — so there the gift lies flat */
       G.B.cell[r][c].tile.sp = g === 'bomb' ? SP.BOMB : (G.pupsWanted || Math.random() < .5 ? SP.ROW : SP.COL);
       G.runGifts.push(g);
+      G.giftCells.push([r, c]);
     });
   }
+  G.giftShow = G.giftCells.length ? 2.4 : 0; G.giftBeat = 0;
   /* The board is dealt with a move on it, and then baskets are dropped
      onto it. A basket takes a tile's place, and on one seed of level 85
      in ten the tile it took was half of the only move there was: the
@@ -462,7 +494,8 @@ function startLevel(n, opts) {
      the board while it deals in. A card the player tapped through is
      not a warning; a word the size of the board is. Not on a level
      already beaten, and not on a resumed one. */
-  if (!res && n > 0 && !SAVE.stars[n] && tierOf(n)) hardSplash(isSuperHard(n));
+  if (perilOn() && !res) perilSplash();
+  else if (!res && n > 0 && !SAVE.stars[n] && tierOf(n)) hardSplash(isSuperHard(n));
   /* said on the board too: the opening levels skip the card that says it */
   if (G.runGifts.length) {
     const ep = G.epoch;
@@ -640,14 +673,17 @@ function paintWalk() {
   if (step !== G.walkStep) { G.walkStep = step; drawLevelScene(); }
 }
 function syncHud() {
-  $('#movesN').textContent = G.moves;
   const mb = $('#movesBox');
-  if (mb) mb.setAttribute('aria-label', G.moves + ' ' + T('g_moves'));
+  const clock = perilOn();
+  if (mb) mb.classList.toggle('clock', clock);
+  if (clock) { G.perilSecs = -1; perilClockHud(); }
+  else $('#movesN').textContent = G.moves;
+  if (mb) mb.setAttribute('aria-label', clock ? Math.round(perilProgress() * 100) + '%' : G.moves + ' ' + T('g_moves'));
   const sb = $('#scoreN');
   if (sb) sb.setAttribute('aria-label', T('g_score') + ' ' + fmt(G.score));
-  $('#movesLbl').textContent = T('g_moves');
+  if (clock) $('#movesLbl').innerHTML = IC.clock; else $('#movesLbl').textContent = T('g_moves');
   $('#scoreLbl').textContent = T('g_score');
-  $('#movesBox').classList.toggle('low', G.moves <= 5);
+  if (!clock) $('#movesBox').classList.toggle('low', G.moves <= 5);
   /* a hard level or a gate says so on the board as well as on the card:
      the card is gone by the time it matters */
   const tag = G.n > 0 && !SAVE.stars[G.n] ? (isSuperHard(G.n) ? T('g_gate') : isHard(G.n) ? T('g_hard') : '') : '';
@@ -834,6 +870,7 @@ function hitCell(B, r, c, ctx, direct) {
   if (cell.ice > 0) {
     cell.ice--;
     ctx.ice++;
+    if (cell.frost && cell.ice === 0) { cell.frost = 0; G.perilKick = Math.min(1, (G.perilKick || 0) + .25); }
     const [cx, cy, pan] = cellFX(r, c);
     SFX.ice(pan);
     buzzOften(HAP.crack, 110);
@@ -856,6 +893,7 @@ function hitCell(B, r, c, ctx, direct) {
   t.dieDelay = ctx.delay;
   ctx.removed.push({ r, c, t });
   ctx.count++;
+  if (G.def && G.def.peril) perilHit(B, r, c);
   if (t.type >= 0) ctx.collect[t.type] = (ctx.collect[t.type] || 0) + 1;
   /* a mouse on the tile goes with it */
   if (cell.mouse) {
@@ -1163,7 +1201,11 @@ async function clearGroups(groups, swapCells) {
        apart and they used to stack into an unreadable pile, so a new one
        only appears once the last has had time to rise clear. */
     const t = performance.now();
-    if (t - (G.lastPraise || 0) > 420) {
+    /* and the one before goes when the next comes (tag 'praise'): at 420
+       ms apart three still stood on the board at once, and on the
+       four-colour rescue board, which cascades most moves, played through
+       on 13 Dec, the words piled over the tiles four deep */
+    if (t - (G.lastPraise || 0) > 650) {
       G.lastPraise = t;
       const first = groups[0].cells[0];
       const words = ['g_sweet', 'g_tasty', 'g_lovely', 'g_amazing', 'g_unreal'];
@@ -1173,7 +1215,7 @@ async function clearGroups(groups, swapCells) {
          the pitch climbed, the pulse deepened by three percent a step,
          and nothing a player looks at got bigger. */
       const deep = Math.min(5, G.chain - 2);
-      cellFloat(first[0], first[1], T(words[Math.min(words.length - 1, G.chain - 2)]), PAL.accent, 17 + deep * 3);
+      cellFloat(first[0], first[1], T(words[Math.min(words.length - 1, G.chain - 2)]), PAL.accent, 17 + deep * 3, 'praise');
       if (G.chain >= 4 && !reduceMotion()) {
         FX.punchZoom(.5 + deep * .15);
         G.shake = Math.max(G.shake, 3 + deep);
@@ -1673,6 +1715,1413 @@ async function workHungry() {
   if (starved.length) { await wait(reduceMotion() ? 30 : pace(220)); if (stale(_ep)) return; }
 }
 
+/* ---------------- perils (a trial, 12 Dec 2026) ----------------
+
+   The board had dangers in it, brambles and moles and hungry faces,
+   and every one of them was a counter on a tile: nothing on the screen
+   was in trouble. A peril is the other kind, the one the genre's rescue
+   levels are made of. The player's own animal stands on the rim of the
+   tray, something comes for it a little every move, and the moves that
+   push it back are not quite the moves the goal wants, so every move is
+   the goal or the animal. Four of them, each asking for a different
+   part of the board:
+
+     flood    water comes up from the bottom; rows under it are held
+              (canSwap reads B.water) and a tile cleared at the
+              waterline lets some out. Asks for the bottom.
+     frost    ice creeps in from the corners, a cell or two a move, on
+              the board's own ice (a frozen tile cannot be swapped, a
+              match beside it cracks it). Asks for the edges.
+     dark     the lamp over the board dims every move and only the
+              tiles inside its circle can be seen; every tile cleared
+              brings a little light back. Asks for big matches.
+     balloon  the animal is held up by balloons and drifts higher every
+              move; its leash hangs into one column, and a tile cleared
+              in that column pulls it down. The wind moves the column.
+              Asks for one column.
+     balance  the animal is on a plank on a log; the wind leans on it
+              and a lean feeds itself, and a tile cleared on the high
+              half of the board weighs it back. Asks for one side, and
+              the side changes when the wind does.
+     raft     the animal is on a raft drifting down a river to a fall;
+              a tile cleared on the board's top two rows is a stroke of
+              the paddle. Asks for the top.
+     fuse     a fuse round the rim of the tray burns toward the crate of
+              fireworks the animal sits on; a tile cleared next to the
+              spark pushes it back. Asks for a point that keeps moving.
+
+   Laid over an ordinary level (opts.peril, or ?peril=frost on the
+   address for the trial, ?flood still meaning the water) rather than
+   being a kind of level of its own, so there is no table to fit yet.
+   The level is dealt PERIL.moves more moves than it had, so the peril
+   and not the counter is its clock. */
+/* Retuned for the clock and the rescue board on 12 Dec 2026, after
+   Emre's first plays ("biraz zor olmuş"): with the goal switched off,
+   the sim's bot, which never aims at the danger, is caught at a median
+   of move 21-28 (about a minute at 2.5 s a move; raft 39, fuse 15
+   before the last nudge) and reaches the 90,000 points at about 15. */
+const PERIL = {
+  moves: 30,
+  /* THE CLOCK. Royal Match's rescue levels (King's Nightmare, watched
+     12 Dec 2026) run on a minute of real time over a plain four-colour
+     board with one bar to fill, and the minute is the whole of the
+     tension. Ours keeps its seven dangers and runs them on time too:
+     the danger takes a step every `beat` seconds the board is idle (a
+     cascade stops the clock), the level opens with `grace` seconds
+     before the first one, and the simulator, which has no clock, takes
+     `simBeats` steps a move — about 2.5 s a move, a person's pace. */
+  beat: 2.2, grace: 2.8, simBeats: 1.15, hitCap: 6,
+  /* the board a rescue is played on: its own, small and plain, with a
+     score to reach instead of the level's goals (rescueDef) */
+  board: { w: 8, h: 8, types: 4, goal: 90000 },
+  /* rows of water from the bottom; the animal is reached at floodMax,
+     which leaves the top row dry to the last */
+  flood: { start: 1.6, rise: .52, drain: .075, carry: 3.5, top: .45 },
+  /* cells frozen at the start, cells frozen a move, the share of the
+     board that freezes the animal, and the cells a carry-on melts */
+  frost: { seed: 5, spread: 2.2, limit: .4, carry: 10 },
+  /* the lamp's reach in cells from the middle of the board */
+  dark: { start: 4.6, fade: .35, gain: .045, min: 1.4, carry: 2, full: 6.5 },
+  /* rows the animal is lifted; max is the top of the lane */
+  balloon: { start: .6, rise: .45, tug: .1, max: 5.5, carry: 2.6, drift: 3 },
+  /* the lean, -1 to 1, lost at either end; push is the wind's every
+     move, wobble how much a lean adds to itself, fix what a tile on the
+     high side takes off, gust how often the wind may turn */
+  balance: { push: .155, wobble: .1, fix: .03, gust: 4, carry: .35 },
+  /* how far down the river, 0 to the fall at 1 */
+  raft: { start: .1, current: .1, paddle: .018, carry: .45 },
+  /* cells of fuse burnt a move, cells a tile beside the spark puts back,
+     how near the spark counts as beside it, and a carry-on's worth */
+  fuse: { burn: 1.45, douse: .6, near: 2, carry: 6 }
+};
+const FLOOD = PERIL.flood;
+const PERIL_KINDS = ['flood', 'frost', 'dark', 'balloon', 'balance', 'raft', 'fuse'];
+const PERIL_TEXT = {
+  flood: { title: 'flood_title', sub: 'flood_sub', lost: 'flood_lost', tip: 'flood_tip', carry: 'flood_carry' },
+  frost: { title: 'frost_title', sub: 'frost_sub', lost: 'frost_lost', tip: 'frost_tip', carry: 'frost_carry' },
+  dark: { title: 'dark_title', sub: 'dark_sub', lost: 'dark_lost', tip: 'dark_tip', carry: 'dark_carry' },
+  balloon: { title: 'balloon_title', sub: 'balloon_sub', lost: 'balloon_lost', tip: 'balloon_tip', carry: 'balloon_carry' },
+  balance: { title: 'balance_title', sub: 'balance_sub', lost: 'balance_lost', tip: 'balance_tip', carry: 'balance_carry' },
+  raft: { title: 'raft_title', sub: 'raft_sub', lost: 'raft_lost', tip: 'raft_tip', carry: 'raft_carry' },
+  fuse: { title: 'fuse_title', sub: 'fuse_sub', lost: 'fuse_lost', tip: 'fuse_tip', carry: 'fuse_carry' }
+};
+let PERIL_TRIAL = (() => {
+  if (typeof location === 'undefined') return null;
+  const q = location.search + location.hash;
+  const m = /[?&#]peril=(flood|frost|dark|balloon|balance|raft|fuse)\b/.exec(q);
+  return m ? m[1] : /[?&#]flood\b/.test(q) ? 'flood' : null;
+})();
+function perilKind() { return (G.def && G.def.peril) || null; }
+function perilOn() { return !!perilKind(); }
+function floodOn() { return perilKind() === 'flood'; }
+function perilText(part) { const k = perilKind(); return k ? PERIL_TEXT[k][part] : ''; }
+function floodMax() { return G.B ? G.B.h - FLOOD.top : 9; }
+/* the first row held, which canSwap reads. Held from two rows under
+   the surface, not one: holding every row the water touched left a board
+   two rows tall in the last third of the level, and the take of 12 Dec
+   showed the shuffle toast four times in ten moves. The row just under
+   the surface can still be played, and is where the water is let out. */
+function floodSync() {
+  if (!G.B) return;
+  G.B.water = floodOn() ? clamp(Math.ceil(G.B.h - G.flood + 2), 0, G.B.h) : null;
+}
+
+/* ---- frost ---- */
+function frostOk(x) {
+  return !!(x && !x.hole && x.crate === 0 && x.mole === 0 && x.ice === 0 && !x.mouse &&
+    x.tile && x.tile.type >= 0 && x.tile.sp === SP.NONE && !x.tile.dying && !x.tile.hungry);
+}
+function frostShare() {
+  if (!G.B) return 0;
+  let n = 0, all = 0;
+  eachCell(G.B, x => { if (x.hole) return; all++; if (x.frost && x.ice > 0) n++; });
+  return all ? n / all : 0;
+}
+function frostFreeze(x, r, c) {
+  x.ice = 1; x.frost = 1;
+  if (typeof document !== 'undefined') { ring(r, c, '#CFEFFF'); burst(r, c, '#E8F8FF', 5, .7); }
+}
+/* the cells the frost reaches next: free cells beside frozen ones, the
+   ones with more frozen neighbours first so it grows in patches rather
+   than lines; a corner when none is frozen, since it keeps coming */
+function frostSpread(n) {
+  const B = G.B;
+  for (let i = 0; i < n; i++) {
+    const cand = [];
+    eachCell(B, (x, r, c) => {
+      if (!frostOk(x)) return;
+      let near = 0;
+      [[r - 1, c], [r + 1, c], [r, c - 1], [r, c + 1]].forEach(([a, b]) => { const y = B.cell[a] && B.cell[a][b]; if (y && y.frost && y.ice > 0) near++; });
+      if (near) cand.push([x, r, c, near]);
+    });
+    if (!cand.length) {
+      const corners = [[B.h - 1, 0], [B.h - 1, B.w - 1], [0, 0], [0, B.w - 1]].filter(([r, c]) => frostOk(B.cell[r][c]));
+      if (!corners.length) return;
+      const [r, c] = corners[Math.floor(Math.random() * corners.length)];
+      frostFreeze(B.cell[r][c], r, c);
+      continue;
+    }
+    let sum = 0; cand.forEach(e => { sum += e[3] * e[3]; });
+    let pick = Math.random() * sum, e = cand[0];
+    for (const x of cand) { pick -= x[3] * x[3]; if (pick <= 0) { e = x; break; } }
+    frostFreeze(e[0], e[1], e[2]);
+  }
+}
+function frostSeed() {
+  const B = G.B;
+  const corners = [[B.h - 1, 0], [B.h - 1, B.w - 1], [0, 0], [0, B.w - 1]];
+  corners.forEach(([r, c]) => { if (frostOk(B.cell[r][c])) frostFreeze(B.cell[r][c], r, c); });
+  frostSpread(Math.max(0, PERIL.frost.seed - 4));
+}
+function frostMelt(n) {
+  const all = [];
+  eachCell(G.B, (x, r, c) => { if (x.frost && x.ice > 0) all.push([x, r, c]); });
+  shuffleArr(all);
+  all.slice(0, n).forEach(([x, r, c]) => { x.ice = 0; x.frost = 0; if (typeof document !== 'undefined') burst(r, c, '#E8F8FF', 5, .8); });
+}
+
+/* ---- the peril, whichever it is ---- */
+function perilStart(res) {
+  G.pFace = null;
+  const kind = perilKind();
+  const v = res && res.perilV != null ? res.perilV : null;
+  G.perilLost = false; G.perilWon = 0; G.perilAt = 0; G.perilKick = 0; G.perilMoves = 0;
+  G.beatT = -PERIL.grace; G.beatAcc = 0; G.perilClock = false; G.perilSecs = -1; G.hitLeft = PERIL.hitCap;
+  G.flood = kind === 'flood' ? (v != null ? v : FLOOD.start) : 0;
+  G.floodShow = G.flood;
+  G.light = kind === 'dark' ? (v != null ? v : PERIL.dark.start) : 0;
+  G.lightShow = G.light;
+  G.lift = kind === 'balloon' ? (v != null ? v : PERIL.balloon.start) : 0;
+  G.liftShow = G.lift;
+  G.ropeC = G.B ? (res && res.ropeC != null ? res.ropeC : Math.floor(G.B.w / 2)) : 0;
+  G.ropeShow = G.ropeC;
+  G.tilt = kind === 'balance' ? (v != null ? v : 0) : 0; G.tiltShow = G.tilt;
+  G.wind = res && res.wind ? res.wind : (Math.random() < .5 ? -1 : 1);
+  G.drift = kind === 'raft' ? (v != null ? v : PERIL.raft.start) : 0; G.driftShow = G.drift;
+  G.fusePath = kind === 'fuse' && G.B ? fusePath(G.B) : null;
+  G.spark = kind === 'fuse' ? (v != null ? v : 0) : 0; G.sparkShow = G.spark; G.fuseBoom = 0;
+  G.snow = []; G.floodBubbles = []; G.motes = []; G.frostAcc = 0; G.gusts = []; G.spray = []; G.pfx = [];
+  if (kind === 'frost' && G.B) {
+    if (res && res.frost) res.frost.forEach(([r, c]) => { const x = G.B.cell[r] && G.B.cell[r][c]; if (x && x.ice > 0) x.frost = 1; });
+    else frostSeed();
+  }
+  floodSync();
+}
+function perilSave() {
+  const kind = perilKind();
+  if (!kind) return {};
+  const v = { flood: G.flood, dark: G.light, balloon: G.lift, balance: G.tilt, raft: G.drift, fuse: G.spark }[kind];
+  const o = { peril: kind, perilV: v == null ? null : v, ropeC: G.ropeC, wind: G.wind };
+  if (kind === 'frost') { o.frost = []; eachCell(G.B, (x, r, c) => { if (x.frost && x.ice > 0) o.frost.push([r, c]); }); }
+  return o;
+}
+/* how far it has come, nought at the start to one where it is lost */
+function perilProgress() {
+  switch (perilKind()) {
+    case 'flood': return clamp(G.flood / floodMax(), 0, 1);
+    case 'frost': return clamp(frostShare() / PERIL.frost.limit, 0, 1);
+    case 'dark': return clamp((PERIL.dark.start - G.light) / (PERIL.dark.start - PERIL.dark.min), 0, 1);
+    case 'balloon': return clamp(G.lift / PERIL.balloon.max, 0, 1);
+    case 'balance': return clamp(Math.abs(G.tilt), 0, 1);
+    case 'raft': return clamp(G.drift, 0, 1);
+    case 'fuse': return clamp(G.spark / fuseEnd(), 0, 1);
+  }
+  return 0;
+}
+/* how near the animal it is: nought until the last stretch, then up to one */
+function perilDanger() {
+  switch (perilKind()) {
+    case 'flood': return clamp((G.flood - (floodMax() - 3)) / 3, 0, 1);
+    case 'frost': return clamp((frostShare() / PERIL.frost.limit - .45) / .55, 0, 1);
+    case 'dark': return clamp((3.2 - G.light) / (3.2 - PERIL.dark.min), 0, 1);
+    case 'balloon': return clamp((G.lift - (PERIL.balloon.max - 2.6)) / 2.6, 0, 1);
+    case 'balance': return clamp((Math.abs(G.tilt) - .45) / .55, 0, 1);
+    case 'raft': return clamp((G.drift - .55) / .45, 0, 1);
+    case 'fuse': return clamp((G.spark - (fuseEnd() - 7)) / 7, 0, 1);
+  }
+  return 0;
+}
+function perilReached() {
+  switch (perilKind()) {
+    case 'flood': return G.flood >= floodMax();
+    case 'frost': return frostShare() >= PERIL.frost.limit;
+    case 'dark': return G.light <= PERIL.dark.min;
+    case 'balloon': return G.lift >= PERIL.balloon.max;
+    case 'balance': return Math.abs(G.tilt) >= 1;
+    case 'raft': return G.drift >= 1;
+    case 'fuse': return G.spark >= fuseEnd();
+  }
+  return false;
+}
+/* a tile cleared (hitCell): what it does to the peril */
+function perilHit(B, r, c) {
+  /* A move pushes the danger back at most `hitCap` tiles' worth. On the
+     four-colour rescue board one swap can cascade through twenty tiles,
+     and uncapped it was the cascades rather than where the player
+     matched that decided the level: the same bot lost one flood at move
+     21 and survived the next past 99 (12 Dec 2026). */
+  if (!(G.hitLeft > 0)) return;
+  const was = G.hitLeft;
+  G.hitLeft--;
+  if (!perilHitKind(B, r, c)) G.hitLeft = was;
+}
+function perilHitKind(B, r, c) {
+  switch (perilKind()) {
+    case 'flood':
+      /* a tile cleared under the water or on the row above it lets some out */
+      if (B.water != null && r >= B.h - G.flood - 1.5) {
+        G.flood = Math.max(0, G.flood - FLOOD.drain);
+        G.perilKick = Math.min(1, G.perilKick + .12);
+        if (typeof document !== 'undefined') burst(r, c, '#8FD3F2', 5, .8);
+        return true;
+      }
+      break;
+    case 'dark':
+      G.light = Math.min(PERIL.dark.full, G.light + PERIL.dark.gain);
+      G.perilKick = Math.min(1, G.perilKick + .06);
+      return true;
+    case 'balloon':
+      if (c === G.ropeC) {
+        G.lift = Math.max(0, G.lift - PERIL.balloon.tug);
+        G.perilKick = Math.min(1, G.perilKick + .2);
+        if (typeof document !== 'undefined') burst(r, c, '#FF9DBB', 5, .8);
+        return true;
+      }
+      break;
+    case 'balance':
+      if (balanceHigh(c)) {
+        const sg = Math.sign(G.tilt);
+        G.tilt -= sg * PERIL.balance.fix;
+        if (Math.sign(G.tilt) !== sg) G.tilt = sg * -.02;
+        G.perilKick = Math.min(1, G.perilKick + .1);
+        if (typeof document !== 'undefined') burst(r, c, '#FFD65A', 4, .7);
+        return true;
+      }
+      break;
+    case 'raft':
+      if (r <= 1) {
+        G.drift = Math.max(-.05, G.drift - PERIL.raft.paddle * (r === 0 ? 1.5 : 1));
+        G.perilKick = Math.min(1, G.perilKick + .1);
+        if (typeof document !== 'undefined') burst(r, c, '#9EE3FF', 4, .7);
+        return true;
+      }
+      break;
+    case 'fuse': {
+      const i = fuseIndex(r, c);
+      if (i >= 0 && Math.abs(i - G.spark) <= PERIL.fuse.near) {
+        G.spark = Math.max(0, G.spark - PERIL.fuse.douse);
+        G.perilKick = Math.min(1, G.perilKick + .2);
+        if (typeof document !== 'undefined') burst(r, c, '#BFE6FF', 6, .9);
+        return true;
+      }
+      break;
+    }
+  }
+  return false;
+}
+/* after every move, before checkEnd: it comes on */
+/* After a move. On a phone the clock moves the danger (perilTick) and a
+   move does nothing to it; the simulator has no clock and takes its
+   steps here. */
+async function workPeril() {
+  const _ep = levelEpoch();
+  if (!perilKind() || G.over || !G.B || G.perilClock) return;
+  G.beatAcc += PERIL.simBeats;
+  let stepped = false;
+  while (G.beatAcc >= 1 && !perilReached()) { G.beatAcc -= 1; perilStep(); stepped = true; }
+  if (!stepped) return;
+  await wait(reduceMotion() ? 30 : pace(260));
+  if (stale(_ep)) return;
+  /* resolveBoard looked for a dead board before the peril moved, and a
+     row going under or a cell freezing can take the last move with it */
+  if (!perilReached() && !hasMove(G.B)) {
+    toast(T('g_shuffle'), 'shuffle');
+    await doShuffleQuiet();
+  }
+}
+/* Between moves, on the clock: a step every PERIL.beat seconds while the
+   board is still and nothing is open over it. */
+function perilTick(dt) {
+  if (!perilOn() || G.over || !G.B || G.perilWon) return;
+  if (G.busy || (typeof document !== 'undefined' && (document.hidden || modalUp()))) return;
+  G.perilClock = true;
+  G.beatT += Math.min(dt, .25);
+  if (G.beatT >= PERIL.beat) {
+    G.beatT -= PERIL.beat;
+    perilStep();
+    if (perilReached()) { checkEnd(); return; }
+    if (!hasMove(G.B)) {
+      G.busy = true;
+      const _ep = levelEpoch();
+      toast(T('g_shuffle'), 'shuffle');
+      doShuffleQuiet().then(() => { if (!stale(_ep)) G.busy = false; });
+    }
+  }
+  perilClockHud();
+}
+function modalUp() {
+  const m = document.getElementById('modals');
+  return !!(m && m.children.length) || !!document.querySelector('.coach, .tutorial');
+}
+/* The moves box is a dial on a rescue: how far the danger has come,
+   filling from green to red. Not seconds: the seconds left "if nothing
+   is done" read 0:21 on a frost that the bot survived to move 26, since
+   every match beside the ice gives some back — a countdown that keeps
+   jumping up is not a clock anyone can read. The dial jumps back too,
+   and says so in green. */
+function perilClockHud() {
+  if (typeof document === 'undefined') return;
+  const p = Math.round(perilProgress() * 100) / 100;
+  if (p === G.perilSecs) return;
+  const back = G.perilSecs >= 0 && p < G.perilSecs - .015;
+  G.perilSecs = p;
+  const n = $('#movesN'), box = $('#movesBox');
+  if (!n || !box) return;
+  const col = p > .75 ? 'var(--rose)' : p > .45 ? 'var(--accent)' : 'var(--sage)';
+  n.innerHTML = '<svg class="dial" viewBox="0 0 36 36" aria-hidden="true">' +
+    '<circle cx="18" cy="18" r="14" fill="none" stroke="var(--line-soft)" stroke-width="6"/>' +
+    '<circle cx="18" cy="18" r="14" fill="none" stroke="' + col + '" stroke-width="6" stroke-linecap="round" ' +
+    'stroke-dasharray="' + (Math.max(.001, p) * 87.96).toFixed(1) + ' 87.96" transform="rotate(-90 18 18)"/></svg>';
+  box.classList.toggle('low', p > .8);
+  if (back) { box.classList.remove('gain'); void box.offsetWidth; box.classList.add('gain'); setTimeout(() => box.classList.remove('gain'), 600); }
+}
+/* one step of the danger */
+function perilStep() {
+  const kind = perilKind();
+  if (!kind || G.over || !G.B) return;
+  G.perilMoves++;
+  if (kind === 'flood') {
+    G.flood = Math.min(floodMax() + .01, G.flood + FLOOD.rise);
+    floodSync();
+    SFX.gurgle(perilDanger());
+  } else if (kind === 'frost') {
+    /* the spread may be a fraction: the rest is carried to the next move */
+    G.frostAcc = (G.frostAcc || 0) + PERIL.frost.spread;
+    const n = Math.floor(G.frostAcc);
+    G.frostAcc -= n;
+    frostSpread(n);
+    SFX.ice(0);
+  } else if (kind === 'dark') {
+    G.light = Math.max(0, G.light - PERIL.dark.fade);
+    SFX.creak(0);
+  } else if (kind === 'balloon') {
+    const P = PERIL.balloon;
+    G.lift = Math.min(P.max + .01, G.lift + P.rise);
+    /* the wind takes the leash a column over every few moves, never off
+       the board and never onto a column that is all holes at the top */
+    if (G.perilMoves % P.drift === 0) {
+      const opts = [G.ropeC - 1, G.ropeC + 1].filter(c => c >= 0 && c < G.B.w && G.B.cell.some(row => !row[c].hole));
+      if (opts.length) G.ropeC = opts[Math.floor(Math.random() * opts.length)];
+    }
+    SFX.whoosh(0);
+  } else if (kind === 'balance') {
+    const P = PERIL.balance;
+    /* the wind may turn every few moves, a little better than evens:
+       the side that helps changes with it, which is the reading the
+       level asks for */
+    if (G.perilMoves % P.gust === 0 && Math.random() < .55) G.wind = -G.wind;
+    G.tilt = clamp(G.tilt + G.wind * P.push + G.tilt * P.wobble, -1.01, 1.01);
+    SFX.creak(0);
+  } else if (kind === 'raft') {
+    const P = PERIL.raft;
+    G.drift = Math.min(1.01, G.drift + P.current * (1 + Math.max(0, G.drift) * .4));
+    SFX.gurgle(.25);
+  } else if (kind === 'fuse') {
+    G.spark = Math.min(fuseEnd() + .01, G.spark + PERIL.fuse.burn);
+    SFX.fizz(perilDanger());
+  }
+  const k = perilDanger();
+  G.perilKick = Math.min(1, G.perilKick + .35);
+  if (k > .3) SFX.tension(k);
+  if (k > .6) buzz(HAP.no);
+}
+/* A rescue is played on a board of its own (PERIL.board): plain, four
+   colours, one score to reach. With the level's own goals on top the
+   danger was a second level at once — level 30's 20 brambles and 10,000
+   points under a flood was won 4 times in 8 by the bot (12 Dec 2026). */
+function rescueDef(def, kind) {
+  const R = PERIL.board;
+  return Object.assign({}, def, {
+    w: R.w, h: R.h, types: R.types, map: null, deal: null, bones: null, toy: null, hungry: null,
+    goals: [[GK.SCORE, 0, R.goal]], base: R.goal, moves: 999, peril: kind, rescue: true
+  });
+}
+/* the level won: it goes away */
+function perilWin() {
+  const kind = perilKind();
+  if (!kind) return;
+  G.perilWon = performance.now();
+  if (kind === 'flood') { G.flood = 0; floodSync(); }
+  if (kind === 'frost') eachCell(G.B, (x, r, c) => { if (x.frost && x.ice > 0) { x.ice = 0; x.frost = 0; burst(r, c, '#E8F8FF', 4, .7); } });
+  if (kind === 'dark') G.light = PERIL.dark.full;
+  if (kind === 'balloon') G.lift = 0;
+  if (kind === 'balance') G.tilt = 0;
+  if (kind === 'raft') G.drift = -.08;
+}
+/* a carry-on after the peril won pushes it well back, and keeps the
+   moves the level still had */
+function perilCarry() {
+  if (!G.perilLost) return;
+  const kind = perilKind();
+  G.perilLost = false; G.perilAt = 0;
+  G.moves = Math.max(G.moves, G.perilMovesLeft || 0);
+  if (kind === 'flood') { G.flood = Math.max(FLOOD.start, G.flood - FLOOD.carry); floodSync(); SFX.splash(); }
+  if (kind === 'frost') { frostMelt(PERIL.frost.carry); SFX.ice(0); }
+  if (kind === 'dark') { G.light = Math.max(PERIL.dark.start, G.light + PERIL.dark.carry); SFX.chargeReady(); }
+  if (kind === 'balloon') { G.lift = Math.max(0, G.lift - PERIL.balloon.carry); SFX.whoosh(0); }
+  if (kind === 'balance') { G.tilt *= PERIL.balance.carry; G.wind = -Math.sign(G.tilt || 1); SFX.creak(0); }
+  if (kind === 'raft') { G.drift = Math.max(0, G.drift - PERIL.raft.carry); SFX.splash(); }
+  if (kind === 'fuse') { G.spark = Math.max(0, G.spark - PERIL.fuse.carry); G.fuseBoom = 0; G.pfx = []; SFX.splash(); }
+}
+/* the moment it is lost, before the card */
+function perilLoseSound() {
+  const kind = perilKind();
+  if (kind === 'flood') SFX.splash();
+  else if (kind === 'frost') SFX.ice(0);
+  else if (kind === 'balloon' || kind === 'balance') SFX.whoosh(0);
+  else if (kind === 'raft') SFX.splash();
+  else if (kind === 'fuse') { SFX.rocket(0); SFX.bomb(0); }
+  else SFX.creak(0);
+}
+function perilSplash() {
+  if (typeof document === 'undefined') return;
+  const wrap = $('#boardWrap');
+  const pet = activePet();
+  if (!wrap || !pet) return;
+  const old = $('.hardSplash', wrap);
+  if (old) old.remove();
+  const el = document.createElement('div');
+  el.className = 'hardSplash peril ' + perilKind();
+  el.setAttribute('aria-hidden', 'true');
+  el.innerHTML = '<b>' + T(perilText('title'), { name: pet.name }) + '</b><small>' + T(perilText('sub')) + '</small>';
+  wrap.appendChild(el);
+  say(T(perilText('title'), { name: pet.name }) + '. ' + T(perilText('sub')));
+  if (floodOn()) SFX.gurgle(.4); else SFX.tension(.4);
+  setTimeout(() => el.remove(), reduceMotion() ? 1800 : 2600);
+}
+/* The canvas a peril is drawn on spans the whole of the board's band,
+   lane and all, so it can come up past the tray to the animal; it lies
+   over the board, which is what makes a held row look held. */
+function perilLayout(wrap, cv) {
+  const fc = $('#peril');
+  if (!fc) return;
+  if (!perilOn()) { fc.style.display = 'none'; G.perilCtx = null; return; }
+  fc.style.display = 'block';
+  G.perilW = wrap.clientWidth; G.perilH = wrap.clientHeight;
+  G.perilCtx = fitCanvas(fc, G.perilW, G.perilH);
+  const a = cv.getBoundingClientRect(), b = wrap.getBoundingClientRect();
+  G.perilBX = a.left - b.left; G.perilBY = a.top - b.top;
+  G.floodBubbles = []; G.snow = []; G.motes = [];
+}
+
+/* ---- drawing ---- */
+function drawPeril(dt) {
+  const c = G.perilCtx;
+  if (!c || !perilOn() || !G.B) return;
+  const kind = perilKind();
+  const cell = G.cell;
+  const top = G.perilBY + G.oy;
+  /* never taller than the band above the board (cell * 1.3 was a floor,
+     and on a short wide screen it was taller than the band); on the
+     balloons a third smaller, so there is sky for it to be lifted into */
+  const share = perilKind() === 'balloon' ? .64 : .9;
+  const petH = Math.min(clamp((top - 6) * share, cell * 1.3, cell * 3.2), (top - 6) * share);
+  const P = {
+    c, kind, dt, cell, B: G.B, W: G.perilW, H: G.perilH, t: performance.now() / 1000, calm: reduceMotion(),
+    top, bx: G.perilBX + G.ox, k: perilDanger(), lost: G.perilLost,
+    won: G.perilWon ? (performance.now() - G.perilWon) / 1000 : -1,
+    petH, s: petH / 1.78, x: G.perilBX + G.ox + G.boardW / 2, feet: top - 4, tint: null, shadow: true, sweat: true
+  };
+  G.perilKick = Math.max(0, (G.perilKick || 0) - dt * 1.3);
+  c.clearRect(0, 0, P.W, P.H);
+  if (kind === 'dark') drawDark(P);
+  if (kind === 'frost') frostTint(P);
+  /* the leash goes behind the animal, so it is seen to hang from it */
+  if (kind === 'balloon') { balloonPlace(P); drawBalloons(P); drawLeash(P); }
+  if (kind === 'balance') balancePlace(P);
+  if (kind === 'raft') raftPlace(P);
+  if (kind === 'fuse') fusePlace(P);
+  drawPerilPet(P);
+  if (kind === 'flood') drawFloodWater(P);
+  if (kind === 'frost') drawFrost(P);
+  if (kind === 'balance') drawWind(P);
+  if (kind === 'raft') drawFallSpray(P);
+  if (kind === 'fuse') drawSpark(P);
+  if (kind !== 'dark') drawPerilAlarm(P);
+  else perilBeat(P);
+}
+/* What the animal's face and body are doing this frame.
+
+   It had one face for each stretch of the danger — calm under a third,
+   scared over it — and so it stood through a whole rescue showing one
+   picture, whatever the player did. Now it answers them:
+
+     the danger steps forward      a start: scared face, a jump, a squash
+     a match pushes it back        relief: the laugh and a little hop
+     a cascade of three or more    the laugh, bouncing
+     the dial a third of the way   glances at it, scared for half a second
+                                   every three, the head turned its way
+     past six tenths               scared, breathing fast
+     won / lost                    the laugh with blinks / scared
+
+   and it blinks on a clock of its own, a tenth of a second at a time
+   and now and then twice. Every change of face is faded (faceLayers), so
+   these read as one face moving rather than slides. */
+function perilFace(P) {
+  const { t, won, lost, s, dt } = P;
+  /* read off the dial, not the danger: the danger (perilDanger) is the
+     last stretch only, and on it the animal stayed calm while the dial
+     the player watches went from green to amber — filmed, the face did
+     not change for the first ten seconds of a flood */
+  const k = Math.max(P.k, perilProgress());
+  const R = G.pFace || (G.pFace = { k: k, react: '', rt: 9, blinkT: 1.5, blinkOn: 0, chain: 0, glance: 2.5, band: .25 });
+  /* reactions, from what changed since the last frame. A start is for
+     each new stretch it comes (a seventh of the dial), not every step,
+     which at one a beat was a twitch */
+  if (won < 0 && !lost) {
+    if (k < R.k - .006 && !(R.react === 'relief' && R.rt < .5)) { R.react = 'relief'; R.rt = 0; R.band = Math.max(.25, k + .05); }
+    else if (k > R.band + .14) { R.react = 'gasp'; R.rt = 0; R.band = k; }
+    if ((G.chain || 0) >= 3 && G.chain > R.chain && R.react !== 'gasp') { R.react = 'cheer'; R.rt = 0; }
+  }
+  R.k = k; R.chain = G.chain || 0;
+  R.rt += dt;
+  /* a blink of its own: a tenth of a second, one time in four a double */
+  R.blinkT -= dt;
+  if (R.blinkT <= 0) { R.blinkOn = .11; R.blinkT = Math.random() < .25 ? .22 : 1.6 + Math.random() * 2.8; }
+  R.blinkOn = Math.max(0, R.blinkOn - dt);
+  const blink = R.blinkOn > 0;
+  const out = { face: 'idle', dx: 0, dy: 0, sq: 0, tilt: Math.sin(t * .8) * .018 };
+  const hop = (u, h) => Math.max(0, Math.sin(Math.min(1, u) * Math.PI)) * s * h;
+  if (won >= 0) {
+    out.face = blink && won > .6 ? 'blink' : 'cheer';
+    out.dy = Math.abs(Math.sin(won * 7)) * s * .34 * Math.max(0, 1 - won / 2.4);
+    out.sq = -Math.cos(won * 14) * .04 * Math.max(0, 1 - won / 2.4);
+    out.tilt = Math.sin(won * 5) * .03;
+    return out;
+  }
+  if (lost) {
+    out.face = P.kind === 'flood' || P.kind === 'dark' ? 'blink' : 'scared';
+    return out;
+  }
+  if (R.react === 'gasp' && R.rt < .5) {
+    const u = R.rt / .5;
+    out.face = 'scared';
+    out.dy = hop(u * 1.6, .16);
+    out.sq = u < .15 ? .08 * (u / .15) : .08 * Math.max(0, 1 - (u - .15) / .5) * -1;
+    out.tilt = -.025 * (1 - u);
+    return out;
+  }
+  if ((R.react === 'relief' && R.rt < .85) || (R.react === 'cheer' && R.rt < 1.1)) {
+    const span = R.react === 'relief' ? .85 : 1.1, u = R.rt / span;
+    out.face = 'cheer';
+    /* crouch, then up: the squash leads the hop by a few frames */
+    out.sq = u < .12 ? .06 * (u / .12) : -.04 * Math.sin(Math.min(1, (u - .12) / .5) * Math.PI);
+    out.dy = R.react === 'cheer' ? Math.abs(Math.sin(R.rt * 9)) * s * .14 * (1 - u) : hop((u - .1) / .55, .12);
+    out.tilt = Math.sin(R.rt * 5) * .03 * (1 - u);
+    return out;
+  }
+  if (k > .6) { out.face = blink ? 'blink' : 'scared'; return out; }
+  if (k > .3) {
+    /* glances at it: half a second scared, every three or so */
+    R.glance -= dt;
+    if (R.glance < -.55) R.glance = 2.2 + Math.random() * 1.6;
+    const look = R.glance < 0;
+    out.face = look ? 'scared' : blink ? 'blink' : 'idle';
+    out.tilt += look ? .045 : 0;
+    return out;
+  }
+  out.face = blink ? 'blink' : 'idle';
+  return out;
+}
+/* the animal, on the rim of the tray, as tall as the lane above the
+   board allows; it trembles as the danger nears, sweats, and calls out */
+function drawPerilPet(P) {
+  const pet = activePet();
+  if (!pet) return;
+  const { c, s, t, k, won, lost, calm } = P;
+  const F = perilFace(P);
+  let dx = F.dx, dy = F.dy, tilt = F.tilt;
+  const shake = P.kind === 'frost' ? 1.8 : 1;
+  if (won < 0 && !lost && !calm) {
+    /* A shiver, not a rattle. At 31 and 43 a second the head was shaken
+       about like a toy (Emre: "kafalar dandik sallanmasın"); slower and a
+       quarter as far it reads as an animal that is cold or frightened,
+       and only once the danger is properly near. */
+    const sh = Math.max(0, k - .35) / .65;
+    dx += Math.sin(t * 17) * sh * s * .012 * shake;
+    tilt += Math.sin(t * 13) * sh * .012 * shake;
+  }
+  const o = { mouth: F.face === 'cheer' ? 'open' : 'smile', blink: F.face === 'blink' ? 1 : 0, mood: F.face === 'scared' ? 'scared' : '',
+    headTilt: tilt, breath: Math.sin(t * (2.4 + k * 3)) * .5 + .5, shadow: P.shadow };
+  P.sq = F.sq;
+  const spec = specOfPet(pet);
+  const ox = P.x + dx, oy = P.feet - .96 * s - dy;
+  /* turned about its paws, when it stands on something that tips */
+  const turn = (ctx, fn) => { ctx.save(); ctx.translate(ox, P.feet - dy); if (P.rot) ctx.rotate(P.rot); if (P.sq) ctx.scale(1 + P.sq, 1 - P.sq); ctx.translate(-ox, -(P.feet - dy)); fn(); ctx.restore(); };
+  if (!P.tint) {
+    turn(c, () => { c.save(); c.translate(ox, oy); drawBody(c, spec, s, o); c.restore(); });
+  } else {
+    /* tinted on a canvas of its own, so the tint lands on the animal only */
+    const dpr = Math.min((typeof window !== 'undefined' && window.devicePixelRatio) || 1, 2.5);
+    const w = Math.ceil(s * 2.6), h = Math.ceil(s * 2.6), ay = h * .45;
+    const cv = G.perilPetCv || (G.perilPetCv = document.createElement('canvas'));
+    if (cv.width !== Math.ceil(w * dpr) || cv.height !== Math.ceil(h * dpr)) { cv.width = Math.ceil(w * dpr); cv.height = Math.ceil(h * dpr); }
+    const g = cv.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, w, h);
+    g.save(); g.translate(w / 2, ay); drawBody(g, spec, s, o); g.restore();
+    g.globalCompositeOperation = 'source-atop';
+    g.fillStyle = P.tint; g.fillRect(0, 0, w, h);
+    g.globalCompositeOperation = 'source-over';
+    turn(c, () => c.drawImage(cv, ox - w / 2, oy - ay, w, h));
+  }
+  const headY = P.feet - dy - P.petH * .74;
+  P.headY = headY;
+  /* sweat flung off either side once it is near, and a call for help
+     over its head when it is nearer still */
+  if (P.sweat && k > .2 && won < 0 && !lost) {
+    for (let i = 0; i < 2; i++) {
+      const ph = (t * 1.5 + i * .5) % 1, side = i ? 1 : -1, r = s * .07;
+      c.save();
+      c.globalAlpha = (1 - ph) * Math.min(1, (k - .2) * 3);
+      c.translate(ox + side * (s * .5 + ph * s * .25), headY - s * .2 + ph * s * .3);
+      c.beginPath();
+      c.moveTo(0, -r * 1.7);
+      c.quadraticCurveTo(r * 1.1, 0, 0, r);
+      c.quadraticCurveTo(-r * 1.1, 0, 0, -r * 1.7);
+      c.fillStyle = '#A8DDF7'; c.fill();
+      c.lineWidth = 1; c.strokeStyle = 'rgba(255,255,255,.9)'; c.stroke();
+      c.restore();
+    }
+  }
+  if (k > .45 && won < 0 && !lost) {
+    const br = s * .2 * (1 + Math.sin(t * 10) * .07);
+    const qx = ox + s * .62, qy = headY - s * .52;
+    c.save();
+    c.beginPath(); c.arc(qx, qy, br, 0, Math.PI * 2);
+    c.fillStyle = '#FFFFFF'; c.fill();
+    c.lineWidth = Math.max(1.5, s * .03); c.strokeStyle = 'rgba(58,36,22,.7)'; c.stroke();
+    c.fillStyle = PAL.rose;
+    c.font = '900 ' + Math.round(br * 1.5) + 'px Grandstander, sans-serif';
+    c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText('!', qx, qy + br * .06);
+    c.restore();
+  }
+  P.px = ox;
+}
+/* the edges of the screen go red with a heartbeat as it closes in */
+function drawPerilAlarm(P) {
+  const { c, k, won, W, H, t } = P;
+  if (k <= .2 || won >= 0) return;
+  const beat = Math.pow(Math.abs(Math.sin(t * Math.PI * (.9 + k * .6))), 8);
+  const a = (.22 + .34 * beat) * k;
+  const vg = c.createRadialGradient(W / 2, H * .5, Math.min(W, H) * .32, W / 2, H * .5, Math.max(W, H) * .78);
+  vg.addColorStop(0, 'rgba(220,40,60,0)');
+  vg.addColorStop(1, 'rgba(220,40,60,' + a.toFixed(3) + ')');
+  c.fillStyle = vg;
+  c.fillRect(0, 0, W, H);
+  perilBeat(P);
+}
+function perilBeat(P) {
+  if (P.k > .5 && P.won < 0 && !G.over) {
+    G.perilBeat = (G.perilBeat || 0) - P.dt;
+    if (G.perilBeat <= 0) { SFX.tension(P.k); G.perilBeat = 1.2 - P.k * .45; }
+  }
+}
+
+/* -- the water -- */
+/* not drawWater: 26-scene.js has one for the canal, and with two the
+   later won, so every board on the canal stretch threw drawing its scene */
+function drawFloodWater(P) {
+  const { c, W, H, B, cell, t, calm, k, won, top, bx, dt } = P;
+  /* where the water is drawn: it eases toward the level, goes over the
+     animal's head when the level is lost, and away when it is won */
+  let target = G.flood;
+  if (G.perilLost && G.perilAt) target = B.h + P.petH / cell + .7;
+  if (won >= 0) target = -1.5;
+  G.floodShow += (target - G.floodShow) * Math.min(1, dt * (won >= 0 ? 2.2 : G.perilLost ? 1.4 : 3));
+  const sy = top + (B.h - G.floodShow) * cell;
+  const amp = (calm ? 1 : 2.2 + k * 2.4) + G.perilKick * (calm ? 2 : 6);
+  const wave = x => Math.sin(x * .028 + t * 2.1) * amp + Math.sin(x * .071 - t * 1.4) * amp * .45;
+
+  /* the rows that are held lie darker, so the eye can tell them from the
+     row the water has only just reached */
+  if (B.water != null && B.water < B.h && won < 0) {
+    const hy = Math.max(sy, top + B.water * cell);
+    c.fillStyle = 'rgba(12,40,92,.20)';
+    c.fillRect(bx, hy, G.boardW, top + B.h * cell - hy);
+  }
+  /* the dry row above the water, faintly lit: a tile cleared there lets water out too */
+  if (B.water != null && won < 0 && !G.perilLost && sy > top) {
+    const ry = Math.max(top, sy - cell);
+    const g = c.createLinearGradient(0, ry, 0, Math.max(ry + 1, sy));
+    g.addColorStop(0, 'rgba(190,235,255,0)');
+    g.addColorStop(1, 'rgba(190,235,255,' + (.16 + Math.sin(t * 3) * .05) + ')');
+    c.fillStyle = g;
+    c.fillRect(bx, ry, G.boardW, Math.max(0, sy - ry));
+  }
+  if (sy >= H + 12) return;
+  c.save();
+  c.beginPath();
+  c.moveTo(-4, H + 4);
+  for (let x = -4; x <= W + 12; x += 8) c.lineTo(x, sy + wave(x));
+  c.lineTo(W + 12, H + 4);
+  c.closePath();
+  const g = c.createLinearGradient(0, sy - 6, 0, Math.max(sy + 60, H));
+  g.addColorStop(0, 'rgba(160,220,248,.50)');
+  g.addColorStop(.10, 'rgba(95,178,232,.38)');
+  g.addColorStop(1, 'rgba(28,92,178,.56)');
+  c.fillStyle = g;
+  c.fill();
+  c.clip();
+  /* light moving on the water */
+  if (!calm) {
+    c.globalCompositeOperation = 'lighter';
+    c.strokeStyle = 'rgba(205,240,255,.11)';
+    c.lineWidth = 2;
+    for (let i = 0; i < 9; i++) {
+      const yy = sy + 16 + i * cell * .72 + Math.sin(t * .9 + i) * 6;
+      if (yy > H + 10) break;
+      c.beginPath();
+      for (let x = -10; x <= W + 14; x += 14) {
+        const y = yy + Math.sin(x * .05 + t * 1.6 + i * 1.3) * 5 + Math.sin(x * .013 - t * .7 + i) * 7;
+        if (x === -10) c.moveTo(x, y); else c.lineTo(x, y);
+      }
+      c.stroke();
+    }
+    c.globalCompositeOperation = 'source-over';
+  }
+  /* bubbles, more of them as it gets near */
+  const bub = G.floodBubbles || (G.floodBubbles = []);
+  if (!calm && Math.random() < dt * (7 + k * 14)) {
+    bub.push({ x: Math.random() * W, y: H + 6, r: 1.4 + Math.random() * 3.2, v: 26 + Math.random() * 40, ph: Math.random() * 6 });
+  }
+  if (G.perilLost && G.perilAt && Math.random() < dt * 30) {
+    bub.push({ x: P.x + (Math.random() - .5) * P.s, y: P.headY, r: 2 + Math.random() * 4, v: 50 + Math.random() * 40, ph: 0 });
+  }
+  for (let i = bub.length - 1; i >= 0; i--) {
+    const b = bub[i];
+    b.y -= b.v * dt;
+    const bxw = b.x + Math.sin(t * 3 + b.ph) * 3;
+    if (b.y < sy + wave(bxw) + 2) { bub.splice(i, 1); continue; }
+    c.beginPath(); c.arc(bxw, b.y, b.r, 0, Math.PI * 2);
+    c.lineWidth = 1; c.strokeStyle = 'rgba(255,255,255,.55)'; c.stroke();
+    c.beginPath(); c.arc(bxw - b.r * .35, b.y - b.r * .35, b.r * .3, 0, Math.PI * 2);
+    c.fillStyle = 'rgba(255,255,255,.7)'; c.fill();
+  }
+  c.restore();
+  /* the surface itself */
+  c.save();
+  c.beginPath();
+  for (let x = -4; x <= W + 12; x += 8) { const y = sy + wave(x); if (x === -4) c.moveTo(x, y); else c.lineTo(x, y); }
+  c.lineJoin = 'round';
+  c.strokeStyle = 'rgba(255,255,255,.28)'; c.lineWidth = 7; c.stroke();
+  c.strokeStyle = 'rgba(255,255,255,.9)'; c.lineWidth = 2.2; c.stroke();
+  /* flecks of foam riding it */
+  c.fillStyle = 'rgba(255,255,255,.85)';
+  for (let i = 0; i < 14; i++) {
+    const fx = ((i * 97.3 + t * (14 + (i % 3) * 7)) % (W + 40)) - 20;
+    c.beginPath(); c.arc(fx, sy + wave(fx) - .5, 1.2 + (i % 3) * .6, 0, Math.PI * 2); c.fill();
+  }
+  c.restore();
+}
+
+/* -- the frost -- */
+function frostTint(P) {
+  /* the animal goes pale blue as the board freezes, solid when lost */
+  const share = P.won >= 0 ? 0 : clamp(frostShare() / PERIL.frost.limit, 0, 1);
+  G.frostShow = (G.frostShow || 0) + ((P.lost ? 1 : share) - (G.frostShow || 0)) * Math.min(1, P.dt * 3);
+  const a = .06 + G.frostShow * .42;
+  if (G.frostShow > .03) P.tint = 'rgba(176,222,255,' + a.toFixed(3) + ')';
+  P.sweat = false;
+}
+function drawFrost(P) {
+  const { c, W, H, t, calm, dt, won, lost, bx, top, cell, B } = P;
+  const f = G.frostShow || 0;
+  /* rime on the inside of the tray, thicker as more of it freezes */
+  if (won < 0) {
+    const bw = G.boardW, bh = B.h * cell, d = cell * (.5 + f * 1.1);
+    const edge = (x0, y0, x1, y1, gx0, gy0, gx1, gy1) => {
+      const g = c.createLinearGradient(gx0, gy0, gx1, gy1);
+      g.addColorStop(0, 'rgba(232,248,255,' + (.25 + f * .45).toFixed(3) + ')');
+      g.addColorStop(1, 'rgba(232,248,255,0)');
+      c.fillStyle = g; c.fillRect(x0, y0, x1 - x0, y1 - y0);
+    };
+    edge(bx, top, bx + d, top + bh, bx, 0, bx + d, 0);
+    edge(bx + bw - d, top, bx + bw, top + bh, bx + bw, 0, bx + bw - d, 0);
+    edge(bx, top + bh - d, bx + bw, top + bh, 0, top + bh, 0, top + bh - d);
+    edge(bx, top, bx + bw, top + d * .7, 0, top, 0, top + d * .7);
+    /* a glint on every frozen cell, so the frost reads as frost and not
+       as the level's own ice */
+    c.save();
+    c.globalCompositeOperation = 'lighter';
+    eachCell(B, (x, r, cc) => {
+      if (!(x.frost && x.ice > 0)) return;
+      const cx = bx + (cc + .5) * cell, cy = top + (r + .5) * cell;
+      const tw = .5 + .5 * Math.sin(t * 2.3 + r * 1.7 + cc * 2.9);
+      c.strokeStyle = 'rgba(255,255,255,' + (.25 + tw * .45).toFixed(3) + ')';
+      c.lineWidth = 1.4;
+      const L = cell * (.12 + tw * .08), ax = cx + cell * .24, ay = cy - cell * .24;
+      c.beginPath(); c.moveTo(ax - L, ay); c.lineTo(ax + L, ay); c.moveTo(ax, ay - L); c.lineTo(ax, ay + L); c.stroke();
+    });
+    c.restore();
+  }
+  /* snow, heavier as it gets colder; none once it is won */
+  const snow = G.snow || (G.snow = []);
+  const rate = won >= 0 ? 0 : calm ? 0 : 10 + f * 40;
+  if (Math.random() < dt * rate) snow.push({ x: Math.random() * (W + 60) - 30, y: -6, r: 1 + Math.random() * 2.4, v: 22 + Math.random() * 30, ph: Math.random() * 6 });
+  c.fillStyle = 'rgba(255,255,255,.9)';
+  for (let i = snow.length - 1; i >= 0; i--) {
+    const s = snow[i];
+    s.y += s.v * dt; s.x += (Math.sin(t * 1.3 + s.ph) * 12 - 8 - f * 14) * dt;
+    if (s.y > H + 6) { snow.splice(i, 1); continue; }
+    c.beginPath(); c.arc(s.x, s.y, s.r, 0, Math.PI * 2); c.fill();
+  }
+  /* breath: a puff at the mouth every second or so */
+  if (won < 0 && !lost && !calm && P.headY != null) {
+    const ph = (t * .8) % 1;
+    c.save();
+    c.globalAlpha = (1 - ph) * .7;
+    c.fillStyle = '#FFFFFF';
+    const mx = P.px + P.s * .22 + ph * P.s * .35, my = P.headY + P.s * .12 - ph * P.s * .2;
+    for (let i = 0; i < 3; i++) { c.beginPath(); c.arc(mx + i * P.s * .07, my - i * P.s * .04, P.s * (.05 + ph * .08) * (1 - i * .2), 0, Math.PI * 2); c.fill(); }
+    c.restore();
+  }
+  /* frozen solid: a block of ice round the animal */
+  if (lost && G.perilAt) {
+    const a = clamp((performance.now() - G.perilAt) / 600, 0, 1);
+    const w = P.s * 1.5, h = P.petH * 1.04, x0 = P.px - w / 2, y0 = P.feet - h;
+    c.save();
+    c.globalAlpha = a;
+    c.fillStyle = 'rgba(190,232,255,.45)';
+    rr(c, x0, y0, w, h, P.s * .16); c.fill();
+    c.lineWidth = 2; c.strokeStyle = 'rgba(255,255,255,.9)'; c.stroke();
+    c.strokeStyle = 'rgba(255,255,255,.7)'; c.lineWidth = 3;
+    c.beginPath(); c.moveTo(x0 + w * .16, y0 + h * .12); c.lineTo(x0 + w * .16, y0 + h * .42); c.stroke();
+    c.beginPath(); c.moveTo(x0 + w * .26, y0 + h * .1); c.lineTo(x0 + w * .26, y0 + h * .2); c.stroke();
+    c.restore();
+  }
+}
+
+/* -- the dark -- */
+function drawDark(P) {
+  const { c, W, H, dt, t, calm, won, lost, bx, top, cell, B, k } = P;
+  let target = G.light;
+  if (lost && G.perilAt) target = 0;
+  if (won >= 0) target = PERIL.dark.full * 2.2;
+  G.lightShow += (target - G.lightShow) * Math.min(1, dt * (won >= 0 ? 1.6 : 3));
+  const cx = bx + G.boardW / 2, cy = top + B.h * cell / 2;
+  const flick = calm ? 1 : 1 + (Math.sin(t * 13) * .5 + Math.sin(t * 29) * .5) * (.012 + k * .035);
+  const R = Math.max(0, G.lightShow) * cell * flick;
+  const dark = won >= 0 ? Math.max(0, .9 - won * .5) : .9;
+  if (dark <= 0) return;
+  const dpr = Math.min((typeof window !== 'undefined' && window.devicePixelRatio) || 1, 2.5);
+  const cv = G.darkCv || (G.darkCv = document.createElement('canvas'));
+  if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+  const g = cv.getContext('2d');
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.globalCompositeOperation = 'source-over';
+  g.clearRect(0, 0, W, H);
+  g.fillStyle = 'rgba(8,10,32,' + dark.toFixed(3) + ')';
+  g.fillRect(0, 0, W, H);
+  if (R > 1) {
+    g.globalCompositeOperation = 'destination-out';
+    const hole = g.createRadialGradient(cx, cy, R * .55, cx, cy, R * 1.12);
+    hole.addColorStop(0, 'rgba(0,0,0,1)');
+    hole.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = hole;
+    g.fillRect(0, 0, W, H);
+  }
+  c.drawImage(cv, 0, 0, W, H);
+  /* the lamp's warmth in the circle, and dust turning in it */
+  if (R > 1) {
+    c.save();
+    c.globalCompositeOperation = 'lighter';
+    const warm = c.createRadialGradient(cx, cy, 0, cx, cy, R);
+    warm.addColorStop(0, 'rgba(255,196,120,.10)');
+    warm.addColorStop(1, 'rgba(255,196,120,0)');
+    c.fillStyle = warm; c.fillRect(0, 0, W, H);
+    if (!calm) {
+      const motes = G.motes || (G.motes = []);
+      while (motes.length < 26) motes.push({ a: Math.random() * 6.3, d: Math.random(), v: .1 + Math.random() * .25, r: .8 + Math.random() * 1.4 });
+      c.fillStyle = 'rgba(255,236,200,.55)';
+      motes.forEach(m => {
+        m.a += m.v * dt;
+        const x = cx + Math.cos(m.a) * m.d * R * .9, y = cy + Math.sin(m.a * 1.3) * m.d * R * .9;
+        c.beginPath(); c.arc(x, y, m.r, 0, Math.PI * 2); c.fill();
+      });
+    }
+    c.restore();
+  }
+  /* the animal sits outside the light: shown dim, as much as the circle
+     falls short of it */
+  const petY = P.feet - P.petH * .5;
+  const dist = Math.hypot(P.x - cx, petY - cy);
+  const shade = clamp((dist - R * .7) / (cell * 2), 0, 1) * dark;
+  if (shade > .03) P.tint = 'rgba(8,10,32,' + (shade * .62).toFixed(3) + ')';
+}
+
+/* -- the balloons -- */
+function balloonPlace(P) {
+  const { dt, won, lost, cell } = P;
+  const B = PERIL.balloon;
+  let target = G.lift;
+  if (lost && G.perilAt) target = B.max * 2.2;
+  if (won >= 0) target = 0;
+  G.liftShow += (target - G.liftShow) * Math.min(1, dt * (lost ? 1.1 : 2.6));
+  G.ropeShow += (G.ropeC - G.ropeShow) * Math.min(1, dt * 2.2);
+  /* no higher than its ears reach the top of the scene: lifted a cell
+     at least, it went off the top on a short screen and the score bar
+     took its head (1024x768, 13 Dec) */
+  const most = Math.max(0, P.feet - P.petH * 1.04 - 4);
+  P.lifted = G.liftShow / B.max * most;
+  P.colX = P.bx + (G.ropeShow + .5) * cell;
+  P.x = P.colX + (P.calm ? 0 : Math.sin(P.t * 1.1) * P.s * .12 * Math.min(1, G.liftShow));
+  P.rim = P.feet;
+  P.feet -= P.lifted;
+  P.shadow = P.lifted < 2;
+  /* a shadow left on the rim, smaller as it goes up */
+  if (!P.shadow) {
+    const a = clamp(1 - P.lifted / most, 0, 1);
+    P.c.fillStyle = 'rgba(42,30,18,' + (.16 * a).toFixed(3) + ')';
+    ellipse(P.c, P.x, P.rim - .02 * P.s, P.s * .5 * (.4 + .6 * a), P.s * .09 * (.4 + .6 * a)); P.c.fill();
+  }
+}
+function drawBalloons(P) {
+  const { c, s, t, won, calm } = P;
+  const cols = ['#FF6F91', '#FFC94D', '#6EC6FF', '#9B8CFF'];
+  /* the balloons let go of when it is won, rising off on their own */
+  const away = won >= 0 ? won * won * 160 : 0;
+  const anchorX = P.x, anchorY = P.feet - P.petH * .62;
+  const R = s * .34;
+  const at = [[-.5, -1.25], [.48, -1.4], [0, -1.85], [-.04, -.95]];
+  c.save();
+  at.forEach(([ax, ay], i) => {
+    const sw = calm ? 0 : Math.sin(t * 1.4 + i * 1.7) * s * .06;
+    const bx = anchorX + ax * s + sw, by = P.feet - P.petH + ay * s - away;
+    /* the string */
+    c.strokeStyle = 'rgba(90,70,60,.7)'; c.lineWidth = 1.2;
+    c.beginPath(); c.moveTo(bx, by + R * 1.12);
+    c.quadraticCurveTo(bx + sw * 2, (by + anchorY) / 2, won >= 0 ? bx : anchorX, won >= 0 ? by + R * 3 : anchorY);
+    c.stroke();
+    /* the balloon */
+    const g = c.createRadialGradient(bx - R * .35, by - R * .4, R * .1, bx, by, R * 1.15);
+    g.addColorStop(0, '#FFFFFF');
+    g.addColorStop(.25, cols[i]);
+    g.addColorStop(1, shade(cols[i], -.28));
+    c.fillStyle = g;
+    c.beginPath(); c.ellipse(bx, by, R * .92, R * 1.08, 0, 0, Math.PI * 2); c.fill();
+    c.beginPath(); c.moveTo(bx - R * .12, by + R * 1.14); c.lineTo(bx + R * .12, by + R * 1.14); c.lineTo(bx, by + R * 1.0); c.closePath(); c.fill();
+    c.fillStyle = 'rgba(255,255,255,.55)';
+    c.beginPath(); c.ellipse(bx - R * .35, by - R * .42, R * .14, R * .24, -.5, 0, Math.PI * 2); c.fill();
+  });
+  c.restore();
+}
+/* the leash from the collar to the board, and the column it pulls on */
+function drawLeash(P) {
+  const { c, s, t, won, lost, cell, top, B, calm } = P;
+  if (won > 1.2) return;
+  const colX = P.colX;
+  const fade = won >= 0 ? 1 - won / 1.2 : 1;
+  c.save();
+  c.globalAlpha = fade;
+  /* the column, lit and ringed, with marks running down it */
+  if (!lost) {
+    const x0 = P.bx + G.ropeShow * cell, h = B.h * cell;
+    const a = .16 + .08 * Math.sin(t * 4) + G.perilKick * .2;
+    c.fillStyle = 'rgba(255,110,160,' + a.toFixed(3) + ')';
+    rr(c, x0 + 1, top + 1, cell - 2, h - 2, cell * .22); c.fill();
+    c.lineWidth = 3; c.strokeStyle = 'rgba(255,90,145,' + (.55 + .3 * Math.sin(t * 4)).toFixed(3) + ')'; c.stroke();
+    c.lineWidth = 1.2; c.strokeStyle = 'rgba(255,255,255,.85)'; c.stroke();
+    c.fillStyle = 'rgba(255,255,255,.9)';
+    for (let i = 0; i < 3; i++) {
+      const ph = ((calm ? 0 : t * .9) + i / 3) % 1;
+      const y = top + ph * h;
+      c.globalAlpha = fade * Math.sin(ph * Math.PI) * .8;
+      c.beginPath(); c.moveTo(colX - cell * .16, y); c.lineTo(colX + cell * .16, y); c.lineTo(colX, y + cell * .16); c.closePath(); c.fill();
+    }
+    c.globalAlpha = fade;
+  }
+  /* the leash: slack when low, taut when high */
+  const fromX = P.px != null ? P.px : P.x, fromY = P.feet - P.petH * .42;
+  const toY = lost ? fromY + cell * 2 : top + cell * .3;
+  const slack = Math.max(0, 1 - G.liftShow / 2) * cell * .8;
+  c.strokeStyle = '#C0392B'; c.lineWidth = Math.max(2, s * .05); c.lineCap = 'round';
+  c.beginPath(); c.moveTo(fromX, fromY);
+  c.quadraticCurveTo((fromX + colX) / 2 + slack, (fromY + toY) / 2 + slack, colX, toY);
+  c.stroke();
+  c.restore();
+}
+
+/* -- the plank (balance) --
+   A plank on a log on the rim of the tray, the animal on it. The wind
+   leans on it every move and a lean feeds itself; a tile cleared on the
+   high half of the board weighs that side back down. */
+function balanceHigh(c) {
+  /* the half that helps: the high side, which is the one opposite the lean */
+  const w = G.B.w, mid = (w - 1) / 2;
+  if (Math.abs(G.tilt) < .06 || c === mid) return false;
+  return G.tilt > 0 ? c < mid : c > mid;
+}
+function balancePlace(P) {
+  const { c, cell, top, dt, t, won, lost, calm } = P;
+  let target = won >= 0 ? 0 : G.tilt;
+  G.tiltShow += (target - G.tiltShow) * Math.min(1, dt * 4);
+  const wob = calm ? 0 : Math.sin(t * 3.1) * .025 * (1 + Math.abs(G.tiltShow));
+  const ang = clamp(G.tiltShow, -1.1, 1.1) * .36 + wob;
+  const cx = P.bx + G.boardW / 2;
+  const logR = cell * .3, thick = Math.max(6, cell * .17);
+  const L = Math.min(G.boardW * .74, cell * 6.4);
+  const pivotY = top - 3 - logR * 2;
+  /* the half of the board that pulls it level, lit */
+  if (won < 0 && !lost && Math.abs(G.tilt) >= .06) {
+    const left = G.tilt > 0, hw = G.boardW / 2, h = P.B.h * cell;
+    const x0 = left ? P.bx : P.bx + hw;
+    const g = c.createLinearGradient(left ? x0 : x0 + hw, 0, left ? x0 + hw : x0, 0);
+    const a = .2 + .08 * Math.sin(t * 4) + G.perilKick * .15 + Math.abs(G.tilt) * .15;
+    g.addColorStop(0, 'rgba(255,214,90,' + a.toFixed(3) + ')');
+    g.addColorStop(1, 'rgba(255,214,90,0)');
+    c.fillStyle = g; c.fillRect(x0, top, hw, h);
+    /* arrows pressing down on that side */
+    c.fillStyle = 'rgba(255,255,255,.85)';
+    for (let i = 0; i < 2; i++) {
+      const ph = ((calm ? 0 : t * .8) + i / 2) % 1;
+      const ax = x0 + hw * (left ? .3 : .7), ay = top + ph * h;
+      c.globalAlpha = Math.sin(ph * Math.PI) * .75;
+      c.beginPath(); c.moveTo(ax - cell * .2, ay); c.lineTo(ax + cell * .2, ay); c.lineTo(ax, ay + cell * .2); c.closePath(); c.fill();
+    }
+    c.globalAlpha = 1;
+  }
+  /* the log */
+  const lg = c.createRadialGradient(cx - logR * .3, pivotY + logR * .7, logR * .1, cx, pivotY + logR, logR);
+  lg.addColorStop(0, '#C98B52'); lg.addColorStop(1, '#7A4A26');
+  c.fillStyle = lg;
+  c.beginPath(); c.arc(cx, pivotY + logR, logR, 0, Math.PI * 2); c.fill();
+  c.strokeStyle = 'rgba(70,40,18,.55)'; c.lineWidth = 1.2;
+  c.beginPath(); c.arc(cx, pivotY + logR, logR * .62, 0, Math.PI * 2); c.stroke();
+  c.beginPath(); c.arc(cx, pivotY + logR, logR * .28, 0, Math.PI * 2); c.stroke();
+  /* the plank */
+  c.save();
+  c.translate(cx, pivotY);
+  c.rotate(ang);
+  const pg = c.createLinearGradient(0, -thick, 0, 0);
+  pg.addColorStop(0, '#E2B27A'); pg.addColorStop(1, '#A86E3C');
+  c.fillStyle = pg;
+  rr(c, -L / 2, -thick, L, thick, thick * .4); c.fill();
+  c.strokeStyle = 'rgba(90,52,22,.6)'; c.lineWidth = 1.2; c.stroke();
+  c.strokeStyle = 'rgba(120,72,34,.35)';
+  for (let i = 1; i < 4; i++) { c.beginPath(); c.moveTo(-L / 2 + 6, -thick * i / 4); c.lineTo(L / 2 - 6, -thick * i / 4 + (i % 2 ? 1 : -1)); c.stroke(); }
+  c.restore();
+  /* where the animal stands: slid toward the low end */
+  let u = clamp(G.tiltShow, -1.1, 1.1) * L * .3;
+  let fx = cx + Math.cos(ang) * u + Math.sin(ang) * thick;
+  let fy = pivotY + Math.sin(ang) * u - Math.cos(ang) * thick;
+  P.rot = ang;
+  if (lost && G.perilAt) {
+    /* off the end and down */
+    const f = (performance.now() - G.perilAt) / 1000, side = G.tilt >= 0 ? 1 : -1;
+    const slide = Math.min(f / .35, 1);
+    u += side * (L * .5 - Math.abs(u)) * slide;
+    fx = cx + Math.cos(ang) * u; fy = pivotY + Math.sin(ang) * u - thick;
+    const fall = Math.max(0, f - .35);
+    fx += side * fall * cell * 2.2;
+    fy += fall * fall * 1400;
+    P.rot = ang + side * fall * 4;
+  }
+  P.x = fx; P.feet = fy;
+  P.shadow = false;
+}
+/* the wind: streaks across the lane, faster and thicker as it leans */
+function drawWind(P) {
+  const { c, W, top, t, calm, dt, won } = P;
+  if (calm || won >= 0) return;
+  const pts = G.gusts || (G.gusts = []);
+  const dir = G.wind || 1, k = .4 + Math.abs(G.tilt);
+  if (Math.random() < dt * (6 + k * 10)) pts.push({ x: dir > 0 ? -60 : W + 60, y: Math.random() * (top - 8), v: (220 + Math.random() * 160) * dir * k, len: 30 + Math.random() * 50, ph: Math.random() * 6 });
+  c.save();
+  c.strokeStyle = 'rgba(255,255,255,.7)'; c.lineCap = 'round';
+  for (let i = pts.length - 1; i >= 0; i--) {
+    const g = pts[i];
+    g.x += g.v * dt;
+    if (g.x < -120 || g.x > W + 120) { pts.splice(i, 1); continue; }
+    const y = g.y + Math.sin(t * 3 + g.ph) * 4;
+    c.lineWidth = 1.6;
+    c.beginPath(); c.moveTo(g.x, y);
+    c.quadraticCurveTo(g.x - dir * g.len * .5, y - 5, g.x - dir * g.len, y + 2);
+    c.stroke();
+  }
+  /* and a leaf or two tumbling with it */
+  for (let i = 0; i < 3; i++) {
+    const ph = ((t * (.35 + i * .07) * dir) + i * .37) % 1, x = (dir > 0 ? ph : 1 + ph) * (W + 40) - 20;
+    const y = top * (.2 + i * .22) + Math.sin(t * 4 + i) * 10;
+    c.save(); c.translate(x, y); c.rotate(t * 5 + i);
+    c.fillStyle = ['#8DBF4E', '#D9A441', '#B5D36A'][i];
+    c.beginPath(); c.ellipse(0, 0, 6, 3, 0, 0, Math.PI * 2); c.fill();
+    c.restore();
+  }
+  c.restore();
+}
+
+/* -- the raft --
+   A river runs along the foot of the lane, over a fall at its right
+   end, and the animal is on a raft drifting down it. A tile cleared on
+   the board's top two rows is a stroke of the paddle back upstream. */
+function raftPlace(P) {
+  const { c, W, cell, top, dt, t, won, lost, calm } = P;
+  const riverH = clamp(cell * 1.15, 26, top * .34);
+  const sy = top - 4 - riverH * .55;                 /* the water's surface */
+  P.riverY = sy; P.riverH = riverH;
+  let target = won >= 0 ? -.08 : G.drift;
+  G.driftShow += (target - G.driftShow) * Math.min(1, dt * 3);
+  const lip = W - cell * .55;
+  const x0 = P.bx + cell * .9;
+  /* the river */
+  const flow = calm ? 0 : t * (40 + G.drift * 60);
+  const g = c.createLinearGradient(0, sy - 6, 0, top);
+  g.addColorStop(0, 'rgba(120,200,240,.92)'); g.addColorStop(1, 'rgba(40,120,190,.95)');
+  c.fillStyle = g;
+  c.beginPath();
+  c.moveTo(-4, top - 2);
+  for (let x = -4; x <= lip + 2; x += 8) c.lineTo(x, sy + Math.sin(x * .05 - flow * .05) * 2);
+  /* the lip of the fall, and the drop past it */
+  c.quadraticCurveTo(lip + cell * .25, sy, lip + cell * .35, sy + riverH);
+  c.lineTo(lip + cell * .35, top - 2);
+  c.lineTo(-4, top - 2);
+  c.closePath(); c.fill();
+  c.save();
+  c.clip();
+  c.strokeStyle = 'rgba(255,255,255,.55)'; c.lineWidth = 1.5;
+  for (let i = 0; i < 10; i++) {
+    const x = ((i * 53 + flow * (1 + (i % 3) * .3)) % (lip + 40)) - 30;
+    const y = sy + 4 + (i % 4) * riverH * .18;
+    c.beginPath(); c.moveTo(x, y); c.lineTo(x + 14 + (i % 3) * 6, y); c.stroke();
+  }
+  c.restore();
+  c.strokeStyle = 'rgba(255,255,255,.9)'; c.lineWidth = 2;
+  c.beginPath();
+  for (let x = -4; x <= lip; x += 8) { const y = sy + Math.sin(x * .05 - flow * .05) * 2; if (x === -4) c.moveTo(x, y); else c.lineTo(x, y); }
+  c.stroke();
+  /* the fall: the water going over the lip in white streaks, and the
+     rocks it pours between, so the end of the river reads as an edge */
+  const fx0 = lip - 2, fw = W - fx0 + 4, fh = top - sy + cell * .2;
+  const fg = c.createLinearGradient(fx0, 0, W, 0);
+  fg.addColorStop(0, 'rgba(110,190,235,.95)'); fg.addColorStop(1, 'rgba(200,236,255,.95)');
+  c.fillStyle = fg; c.fillRect(fx0, sy, fw, fh);
+  c.strokeStyle = 'rgba(255,255,255,.85)'; c.lineWidth = 1.6;
+  for (let i = 0; i < 5; i++) {
+    const x = fx0 + 3 + i * fw / 5, ph = ((calm ? 0 : t * 1.8) + i * .37) % 1;
+    c.beginPath(); c.moveTo(x, sy + ph * fh * .6); c.lineTo(x, sy + ph * fh * .6 + fh * .4); c.stroke();
+  }
+  c.fillStyle = '#7D7468';
+  [[lip - cell * .25, top - 4, cell * .32], [W - cell * .1, top - 2, cell * .36]].forEach(([x, y, r]) => {
+    c.beginPath(); c.ellipse(x, y, r, r * .62, 0, Math.PI, Math.PI * 2); c.fill();
+  });
+  /* a warning post on the bank before it */
+  const wx = lip - cell * .9, wy = sy - riverH * .1;
+  c.fillStyle = '#8A5A30'; c.fillRect(wx - 1.5, wy - cell * .9, 3, cell * .9);
+  c.save(); c.translate(wx, wy - cell * .95); c.rotate(Math.PI / 4);
+  c.fillStyle = '#FFC93C'; rr(c, -cell * .2, -cell * .2, cell * .4, cell * .4, 3); c.fill();
+  c.strokeStyle = '#3A2A1A'; c.lineWidth = 1.5; c.stroke();
+  c.restore();
+  c.fillStyle = '#3A2A1A'; c.font = '900 ' + Math.round(cell * .3) + 'px Grandstander, sans-serif';
+  c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('!', wx, wy - cell * .93);
+  /* the rows that paddle, lit, with marks running upstream */
+  if (won < 0 && !lost) {
+    const a = .12 + .07 * Math.sin(t * 4) + G.perilKick * .18;
+    const g2 = c.createLinearGradient(0, top, 0, top + cell * 2);
+    g2.addColorStop(0, 'rgba(120,220,255,' + (a * 1.6).toFixed(3) + ')');
+    g2.addColorStop(1, 'rgba(120,220,255,0)');
+    c.fillStyle = g2; c.fillRect(P.bx, top, G.boardW, cell * 2);
+    c.fillStyle = 'rgba(255,255,255,.85)';
+    for (let i = 0; i < 3; i++) {
+      const ph = ((calm ? 0 : t * .6) + i / 3) % 1;
+      const ax = P.bx + G.boardW * (1 - ph), ay = top + cell * .5;
+      c.globalAlpha = Math.sin(ph * Math.PI) * .8;
+      c.beginPath(); c.moveTo(ax, ay - cell * .18); c.lineTo(ax, ay + cell * .18); c.lineTo(ax - cell * .2, ay); c.closePath(); c.fill();
+    }
+    c.globalAlpha = 1;
+  }
+  /* the raft */
+  let rx = x0 + clamp(G.driftShow, -.1, 1) * (lip - cell * .3 - x0);
+  let ry = sy + (calm ? 0 : Math.sin(t * 2.6) * 1.6);
+  let rot = calm ? 0 : Math.sin(t * 2.1) * .04 + G.drift * .03;
+  if (lost && G.perilAt) {
+    const f = (performance.now() - G.perilAt) / 1000;
+    rx = Math.max(rx, lip) + f * cell * 2;
+    ry += Math.max(0, f - .15) ** 2 * 1300;
+    rot += f * 2.2;
+  }
+  const rw = P.s * 2.1, rh = Math.max(7, P.s * .3);
+  c.save();
+  c.translate(rx, ry); c.rotate(rot);
+  const wg = c.createLinearGradient(0, -rh * .4, 0, rh * .6);
+  wg.addColorStop(0, '#D6A26A'); wg.addColorStop(1, '#8A5A30');
+  c.fillStyle = wg;
+  rr(c, -rw / 2, -rh * .45, rw, rh, rh * .45); c.fill();
+  c.strokeStyle = 'rgba(80,46,20,.6)'; c.lineWidth = 1.2; c.stroke();
+  for (let i = 1; i < 5; i++) { c.beginPath(); c.moveTo(-rw / 2 + rw * i / 5, -rh * .45); c.lineTo(-rw / 2 + rw * i / 5, rh * .55); c.stroke(); }
+  c.strokeStyle = '#E8D7B0'; c.lineWidth = 2;
+  [-.3, .3].forEach(k => { c.beginPath(); c.moveTo(rw * k, -rh * .45); c.lineTo(rw * k, rh * .55); c.stroke(); });
+  c.restore();
+  P.x = rx + Math.sin(rot) * rh * .45; P.feet = ry - rh * .45; P.rot = rot; P.shadow = false;
+}
+function drawFallSpray(P) {
+  const { c, W, cell, t, calm, dt } = P;
+  if (calm || P.riverY == null) return;
+  const lip = W - cell * .55;
+  const sp = G.spray || (G.spray = []);
+  if (Math.random() < dt * 55) sp.push({ x: lip + Math.random() * cell * .6, y: P.top - 4, vx: (Math.random() - .4) * 40, vy: -40 - Math.random() * 70, life: 1 });
+  c.fillStyle = 'rgba(255,255,255,.8)';
+  for (let i = sp.length - 1; i >= 0; i--) {
+    const p = sp[i];
+    p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 60 * dt; p.life -= dt * 1.2;
+    if (p.life <= 0) { sp.splice(i, 1); continue; }
+    c.globalAlpha = p.life * .8;
+    c.beginPath(); c.arc(p.x, p.y, 2 + (1 - p.life) * 4, 0, Math.PI * 2); c.fill();
+  }
+  c.globalAlpha = 1;
+}
+
+/* -- the fuse --
+   A fuse laid round the rim of the tray, from the bottom left corner,
+   along the bottom, up the right side and along the top to a crate of
+   fireworks the animal is sitting on. The spark walks along it every
+   move; a tile cleared next to the spark pushes it back. */
+function fusePath(B) {
+  const p = [];
+  for (let c = 0; c < B.w; c++) p.push([B.h - 1, c]);
+  for (let r = B.h - 2; r >= 0; r--) p.push([r, B.w - 1]);
+  for (let c = B.w - 2; c >= Math.floor(B.w / 2); c--) p.push([0, c]);
+  return p;
+}
+function fuseIndex(r, c) {
+  const p = G.fusePath;
+  if (!p) return -1;
+  for (let i = 0; i < p.length; i++) if (p[i][0] === r && p[i][1] === c) return i;
+  return -1;
+}
+function fuseEnd() { return G.fusePath ? G.fusePath.length - 1 : 18; }
+/* a point on the rim outside path cell i, and between cells by fraction */
+function fusePoint(P, f) {
+  const path = G.fusePath, n = path.length;
+  const i = clamp(Math.floor(f), 0, n - 1), j = Math.min(n - 1, i + 1), u = clamp(f - i, 0, 1);
+  const at = k => {
+    const [r, c] = path[k], off = Math.min(P.cell * .2, 9);
+    const x = P.bx + (c + .5) * P.cell, y = P.top + (r + .5) * P.cell;
+    if (k < G.B.w) return [x, P.top + G.B.h * P.cell + off];
+    if (k < G.B.w + G.B.h - 1) return [P.bx + G.boardW + off, y];
+    return [x, P.top - off];
+  };
+  const a = at(i), b = at(j);
+  return [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u];
+}
+function fusePlace(P) {
+  const { c, cell, t, won, lost, dt, calm, s } = P;
+  if (!G.fusePath) return;
+  G.sparkShow += (G.spark - G.sparkShow) * Math.min(1, dt * 4);
+  const end = fuseEnd();
+  /* the tiles next to the spark, ringed: clear these */
+  if (won < 0 && !lost) {
+    G.fusePath.forEach(([r, cc], i) => {
+      if (Math.abs(i - G.spark) > PERIL.fuse.near) return;
+      const x = P.bx + (cc + .5) * cell, y = P.top + (r + .5) * cell;
+      const a = .45 + .3 * Math.sin(t * 8 + i);
+      c.strokeStyle = 'rgba(255,150,40,' + a.toFixed(3) + ')'; c.lineWidth = 3;
+      rr(c, x - cell * .46, y - cell * .46, cell * .92, cell * .92, cell * .2); c.stroke();
+    });
+  }
+  /* the fuse: spent behind the spark, rope ahead of it */
+  const step = .25;
+  c.lineCap = 'round';
+  c.strokeStyle = 'rgba(60,50,45,.55)'; c.lineWidth = 2;
+  c.setLineDash([2, 4]);
+  c.beginPath();
+  for (let f = 0; f <= G.sparkShow; f += step) { const [x, y] = fusePoint(P, f); if (f === 0) c.moveTo(x, y); else c.lineTo(x, y); }
+  c.stroke();
+  c.setLineDash([]);
+  const rope = (w, col) => {
+    c.strokeStyle = col; c.lineWidth = w;
+    c.beginPath();
+    let first = true;
+    for (let f = G.sparkShow; f <= end + .001; f += step) { const [x, y] = fusePoint(P, Math.min(f, end)); if (first) { c.moveTo(x, y); first = false; } else c.lineTo(x, y); }
+    c.stroke();
+  };
+  rope(5, '#6B4A2A'); rope(3, '#D9B27C');
+  /* the crate at the end, under the animal, with rockets in it */
+  const cx = P.x, cw = s * 1.5, ch = s * .55, cy = P.top - 3 - ch;
+  const rk = [['#E8505B', -.42, 1.25], ['#4FA3E3', .42, 1.1], ['#F2C14E', 0, 1.45]];
+  if (!(lost && G.perilAt)) rk.forEach(([col, dx, hh]) => {
+    const x = cx + dx * cw * .9, h = s * hh, w = s * .2;
+    c.fillStyle = col; rr(c, x - w / 2, cy - h, w, h, w * .3); c.fill();
+    c.fillStyle = 'rgba(255,255,255,.75)'; c.fillRect(x - w / 2, cy - h * .6, w, h * .1);
+    c.fillStyle = shade(col, -.25);
+    c.beginPath(); c.moveTo(x - w * .7, cy - h); c.lineTo(x + w * .7, cy - h); c.lineTo(x, cy - h - w * 1.3); c.closePath(); c.fill();
+  });
+  const bg = c.createLinearGradient(0, cy, 0, cy + ch);
+  bg.addColorStop(0, '#D9443F'); bg.addColorStop(1, '#9C2A2A');
+  c.fillStyle = bg; rr(c, cx - cw / 2, cy, cw, ch, ch * .18); c.fill();
+  c.strokeStyle = 'rgba(80,20,20,.6)'; c.lineWidth = 1.2; c.stroke();
+  c.fillStyle = '#FFD45A';
+  const st = ch * .32, sx = cx, sy2 = cy + ch / 2;
+  c.beginPath();
+  for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr2 = i % 2 ? st * .45 : st; c.lineTo(sx + Math.cos(a) * rr2, sy2 + Math.sin(a) * rr2); }
+  c.closePath(); c.fill();
+  P.feet = cy + 1;
+  P.shadow = false;
+  if (lost && G.perilAt) {
+    const f = (performance.now() - G.perilAt) / 1000;
+    P.feet -= f * f * 1600 + f * 200;
+    P.rot = f * 6;
+    if (f < 1.2) P.tint = 'rgba(40,30,30,' + Math.min(.55, f * 2).toFixed(3) + ')';
+  }
+}
+/* the spark itself, with what it throws off, over everything */
+function drawSpark(P) {
+  const { c, dt, t, won, lost, calm } = P;
+  if (!G.fusePath) return;
+  const pf = G.pfx || (G.pfx = []);
+  if (won < 0 && !lost) {
+    const [x, y] = fusePoint(P, G.sparkShow);
+    const fl = 1 + (calm ? 0 : Math.sin(t * 40) * .2);
+    const g = c.createRadialGradient(x, y, 0, x, y, 16 * fl);
+    g.addColorStop(0, 'rgba(255,255,220,1)'); g.addColorStop(.3, 'rgba(255,200,60,.9)'); g.addColorStop(1, 'rgba(255,120,20,0)');
+    c.fillStyle = g; c.beginPath(); c.arc(x, y, 16 * fl, 0, Math.PI * 2); c.fill();
+    if (!calm && Math.random() < dt * 60) {
+      const a = Math.random() * Math.PI * 2, v = 40 + Math.random() * 90;
+      pf.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 30, life: .5 + Math.random() * .4, col: Math.random() < .5 ? '#FFE27A' : '#FF9B3D', r: 1.4 });
+    }
+  }
+  /* the crate going up, once: fireworks over the lane */
+  if (lost && G.perilAt && !G.fuseBoom) {
+    G.fuseBoom = 1;
+    const cols = ['#FF5D73', '#FFD45A', '#5CC8FF', '#9B8CFF', '#7BE07B'];
+    for (let b = 0; b < 4; b++) {
+      const bx = P.x + (b - 1.5) * P.s * 1.3, by = P.top - P.petH * (1 + b % 2 * .6);
+      for (let i = 0; i < 36; i++) {
+        const a = i / 36 * Math.PI * 2, v = 90 + Math.random() * 70;
+        pf.push({ x: bx, y: by, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 1 + Math.random() * .5, col: cols[(b + i) % cols.length], r: 2.2 });
+      }
+    }
+  }
+  if (won >= 0 && won < 2.5 && !calm && Math.random() < dt * 2.5) {
+    const cols = ['#FF5D73', '#FFD45A', '#5CC8FF', '#9B8CFF'];
+    const bx = P.bx + Math.random() * G.boardW, by = P.top * (.15 + Math.random() * .4), col = cols[Math.floor(Math.random() * 4)];
+    for (let i = 0; i < 28; i++) { const a = i / 28 * Math.PI * 2, v = 70 + Math.random() * 50; pf.push({ x: bx, y: by, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 1.1, col, r: 2 }); }
+  }
+  c.save();
+  c.globalCompositeOperation = 'lighter';
+  for (let i = pf.length - 1; i >= 0; i--) {
+    const p = pf[i];
+    p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 120 * dt; p.vx *= 1 - dt * .8; p.life -= dt;
+    if (p.life <= 0) { pf.splice(i, 1); continue; }
+    c.globalAlpha = Math.min(1, p.life * 1.5);
+    c.fillStyle = p.col;
+    c.beginPath(); c.arc(p.x, p.y, p.r, 0, Math.PI * 2); c.fill();
+  }
+  c.restore();
+  c.globalAlpha = 1;
+}
+
 function spendMove() {
   G.moves = Math.max(0, G.moves - 1);
   G.made = (G.made || 0) + 1;
@@ -1685,6 +3134,7 @@ function spendMove() {
 
 async function tryMove(a, b) {
   const _ep = levelEpoch();
+  G.hitLeft = PERIL.hitCap;
   /* No moves, no move. Nothing here asked, so a level resumed with the
      last move already paid for (see the snapshot below) took that move
      again on the old board and a fresh refill, every relaunch — spendMove
@@ -1748,6 +3198,7 @@ async function tryMove(a, b) {
   await workMoles();
   await workMice();
   await workHungry();
+  await workPeril();
   paintWalk();
   if (stale(_ep)) return;
   G.busy = false;
@@ -1997,8 +3448,14 @@ function scoreOnlyLevel() {
 function checkEnd() {
   if (G.over) return;
   if (goalsMet()) {
-    if (scoreOnlyLevel() && G.moves > 0) { keepLevel(); return; }      /* keep going for the stars */
+    if (scoreOnlyLevel() && G.moves > 0 && !perilOn()) { keepLevel(); return; }      /* keep going for the stars */
     G.over = true; dropLevel(); EV.emit('goal'); finishWin(); return;
+  }
+  if (perilOn() && perilReached()) {
+    G.over = true; G.perilLost = true; G.perilMovesLeft = G.moves;
+    dropLevel();
+    finishLose();
+    return;
   }
   if (G.moves <= 0) {
     G.over = true;
@@ -2042,6 +3499,7 @@ async function finishWin() {
     stars: G.starsEarned, chain: G.bestChain, secs: (now() - (G.startedAt || now())) / 1000 });
   SFX.win();
   buzz(HAP.win);
+  if (perilOn()) perilWin();
   FX.sweep(G.ox, G.oy, G.boardW, G.boardH, { ttl: .9, col: '#FFFFFF', a: .5 });
   FX.confetti(G.ox + G.boardW / 2, G.oy - 10, G.boardW, G.oy + G.boardH - G.cell * .2, 70);
   FX.punchZoom(1.2);
@@ -2063,7 +3521,9 @@ async function finishWin() {
      the board hurries all of it. */
   G.finale = true;
   G.finaleSkip = false;
-  let left = G.moves;
+  /* a level with a peril is dealt thirty moves it was never meant to
+     spend (PERIL.moves): the peril is its clock, so only a handful go up */
+  let left = perilOn() ? 0 : G.moves;
   let volley = 0;
   while (left > 0 && volley++ < 2) {
     const spots = [];
@@ -2122,6 +3582,8 @@ async function finishLose() {
   buzz(HAP.lose);
   const pet = activePet();
   if (pet) { G.petMood = 'sad'; G.petMoodT = 3; }
+  /* the peril takes the animal before the card comes up */
+  if (G.perilLost) { G.perilAt = performance.now(); perilLoseSound(); await wait(reduceMotion() ? 400 : 1500); if (stale(_ep)) return; }
   await wait(600);
   if (stale(_ep)) return;
   EV.emit('lost');
@@ -2437,6 +3899,17 @@ function renderGame(dt) {
   });
   c.restore(); /* end clip */
 
+  /* "here it is": the specials the player bought, or the run and the pet
+     gave, ring gold three times once the board has dealt in. A rocket
+     drawn on a tile among sixty-four is easy to miss, and a thing paid
+     for that cannot be found reads as a thing not given. */
+  if (G.giftShow > 0 && !G.busy && G.giftCells) {
+    G.giftShow -= dt; G.giftBeat -= dt;
+    if (G.giftBeat <= 0) {
+      G.giftBeat = .8;
+      G.giftCells.forEach(([r, cc]) => { const cl = G.B.cell[r] && G.B.cell[r][cc]; if (cl && cl.tile && cl.tile.sp) ring(r, cc, '#FFC94D'); });
+    }
+  }
   /* rings */
   G.rings = G.rings.filter(rg => {
     rg.life += dt;
@@ -2518,6 +3991,8 @@ function renderGame(dt) {
   } else { G.hint = null; }
 
   drawCompanion(dt);
+  perilTick(dt);
+  drawPeril(dt);
 }
 
 /* The best move on the board, not a move on the board.
@@ -2653,20 +4128,38 @@ function drawCompanion(dt) {
   if (G.blinkT < 0) { G.blink = 1; G.blinkT = rnd(2.2, 5.4); }
   if (G.blink > 0) G.blink = Math.max(0, G.blink - dt * 7);
   if (G.petMoodT > 0) G.petMoodT -= dt; else G.petMood = 'idle';
+  /* It answers the board as the rescue animal does (perilFace): a
+     cascade of three or more is a laugh, and with three moves or fewer
+     left on a level still being played it glances up worried, half a
+     second in every two or so. It had a face for winning, losing and its
+     own move, and for the whole of the level between it smiled. */
+  if ((G.chain || 0) >= 3 && G.chain > (G.compChain || 0) && G.petMood === 'idle') { G.petMood = 'happy'; G.petMoodT = .9; }
+  G.compChain = G.chain || 0;
+  const tight = !G.over && !perilOn() && G.moves > 0 && G.moves <= 3 && G.petMood === 'idle';
+  G.compGlance = (G.compGlance === undefined ? 1 : G.compGlance) - dt;
+  if (G.compGlance < -.5) G.compGlance = 1.4 + Math.random() * 1.2;
+  const worried = tight && G.compGlance < 0;
   const t = performance.now() / 1000;
   const spec = specOfPet(pet);
   const ready = G.charge >= 100;
   let bob = Math.sin(t * 2.1) * 1.1;
-  let tilt = Math.sin(t * .7) * .045;
+  let tilt = Math.sin(t * .7) * .02;
   let mouth = 'smile';
   if (G.petMood === 'happy' || ready) { bob = Math.abs(Math.sin(t * 7)) * -3.4; mouth = 'open'; }
-  if (G.petMood === 'act') { bob = -4; mouth = 'open'; tilt = Math.sin(t * 22) * .18; }
+  if (G.petMood === 'act') { bob = -4; mouth = 'open'; tilt = Math.sin(t * 9) * .06; }
   if (G.petMood === 'sad') { bob = 2; tilt = .16; }
+  if (worried) tilt += .06;
   c.save();
-  c.translate(25, 30 + bob);
+  /* 28 at 30 filled the fifty-pixel box, and a laugh's hop (bob -3.4)
+     took the ears off at the top */
+  c.translate(25, 31 + bob);
   c.rotate(tilt);
-  drawFace(c, spec, 28, {
-    blink: G.petMood === 'sad' ? .55 : (1 - G.blink < .12 ? 1 : 0),
+  drawFace(c, spec, 25, {
+    /* shut while the blink is past its first third: the old test held it
+       shut for 17 ms, under one frame at the thirty this is drawn at, so
+       the rail pet had in practice never blinked */
+    blink: G.blink > .3 ? 1 : 0,
+    mood: G.petMood === 'sad' || worried ? 'scared' : '',
     mouth,
     eyeDir: [clamp(Math.sin(t * .9) * 1.4, -1, 1), G.petMood === 'sad' ? .6 : .25]
   });

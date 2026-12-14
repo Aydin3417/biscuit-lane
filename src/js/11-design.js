@@ -208,6 +208,24 @@ function tierOf(n) {
   if (n >= HARD_FROM && (n % BLOCK === 7 || n % BLOCK === 9)) return 'hard';
   return '';
 }
+/* Rescue levels: the animal in danger (the perils, 40-game.js). The
+   fifth of every block from level 15, which is never a hard or super
+   hard beat (the 7th, 9th and 10th), and from level 62 the second of
+   every block as well, so the run meets one every five levels. Each new
+   kind comes in turn before any repeats, the flood first because it is
+   the one that explains itself. Not on a level that teaches something. */
+const PERIL_FROM = 15, PERIL_TWICE_FROM = 62;
+const PERIL_ORDER = ['flood', 'frost', 'balloon', 'raft', 'dark', 'balance', 'fuse'];
+function perilAt(n) {
+  if (!(n >= PERIL_FROM) || n === DAILY_LEVEL) return null;
+  const slot = n % BLOCK === 5 || (n >= PERIL_TWICE_FROM && n % BLOCK === 2);
+  if (!slot) return null;
+  if (typeof LEVELS !== 'undefined' && LEVELS[n - 1] && LEVELS[n - 1].tut) return null;
+  /* counted in slots, so the order is the order they are met in */
+  let i = 0;
+  for (let m = PERIL_FROM; m < n; m++) if (m % BLOCK === 5 || (m >= PERIL_TWICE_FROM && m % BLOCK === 2)) i++;
+  return PERIL_ORDER[i % PERIL_ORDER.length];
+}
 function tierWant(n, tier) {
   /* 0 at level 61, 1 by the end of the descent */
   const late = n < RUN_START ? 0 : 1 - Math.exp(-(n - RUN_START) / EASE_OVER);

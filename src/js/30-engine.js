@@ -174,7 +174,8 @@ function ensureMove(B) {
   }
   if (hasMove(B)) return true;
   const spots = [];
-  eachCell(B, cell => { if (cell.tile && cell.tile.type >= 0 && cell.tile.sp === SP.NONE && !cell.ice) spots.push(cell); });
+  /* not under the flood's water, where it could not be swapped */
+  eachCell(B, (cell, r) => { if (cell.tile && cell.tile.type >= 0 && cell.tile.sp === SP.NONE && !cell.ice && (B.water == null || r < B.water)) spots.push(cell); });
   if (spots.length) spots[Math.floor(B.rng() * spots.length)].tile.sp = SP.RAIN;
   return hasMove(B);
 }
@@ -430,6 +431,9 @@ function canSwap(B, a, b) {
   if (!ca || !cb || !ca.tile || !cb.tile) return false;
   if (ca.ice > 0 || cb.ice > 0) return false;
   if (ca.tile.type === PUP || cb.tile.type === PUP) return false;
+  /* a flooded row is held the way ice holds a cell (the flood, 40-game.js):
+     B.water is the first row under the surface, and unset on every other board */
+  if (B.water != null && (a[0] >= B.water || b[0] >= B.water)) return false;
   return true;
 }
 function swapTiles(B, a, b) {
