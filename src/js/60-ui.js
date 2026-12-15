@@ -731,6 +731,22 @@ function goodFit(id, px) {
   GOOD_FIT.set(key, k);
   return k;
 }
+/* The animals' pictures decode a beat after the page is up, and a card
+   painted in that beat kept the drawn animal for as long as it was on
+   screen: the very first screen a new player sees, the six breeds to
+   choose from, showed the old drawings while the coat picker one tap
+   later had the pictures (Emre on his iPhone, 15 Dec; tools/firstrun.js
+   shows it on every cold open). When a pet picture lands, every static
+   portrait and body on screen is painted again, once per burst. */
+let artRepaintT = 0;
+EV.on('art', key => {
+  if (!/^pet-/.test(key) || typeof document === 'undefined') return;
+  clearTimeout(artRepaintT);
+  artRepaintT = setTimeout(() => {
+    $$('canvas[data-face]').forEach(cv => { if (!cv._live) paintFaceCanvas(cv); });
+    $$('canvas[data-body]').forEach(cv => { if (!cv._live) paintBodyCanvas(cv); });
+  }, 60);
+});
 function paintArtCanvases(root) {
   $$('canvas[data-art]', root).forEach(cv => {
     const px = askSize(cv, 54);
