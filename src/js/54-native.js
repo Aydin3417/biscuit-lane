@@ -98,7 +98,9 @@ EV.on('won', () => {
    Game Center, and the ads with their consent and tracking prompts. Once,
    on the first screen that is not the board after that win. */
 function nativeLate() {
-  if (!(SAVE.stars && SAVE.stars[1])) return;
+  /* and after the card that dresses the new pet (maybeDress), which
+     calls this again when it closes */
+  if (!(SAVE.stars && SAVE.stars[1]) || SAVE.dressDue) return;
   if (typeof ADS !== 'undefined' && ADS.ready() && !ADS.inited) ADS.init();
   if (KIT.later && KIT.ready()) {
     KIT.later = false;

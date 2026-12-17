@@ -28,11 +28,10 @@ const STRINGS = {
     onb_name: 'What do you call them?',
     onb_placeholder: 'Type a name',
     onb_done: 'Bring them home',
-    onb_next: 'Next',
-    onb_back: 'Back',
-    onb_welcome_q: 'What do you call them?',
-    onb_welcome_sub: 'They live upstairs and sit beside the board. Matching {breed} tiles charges their move.',
     onb_go: 'Play the first level',
+    dress_title: 'First win! Dress up your new friend',
+    dress_keep: 'Keep as is',
+    dress_ok: 'Done',
 
     /* top bar / purse */
 
@@ -482,11 +481,10 @@ const STRINGS = {
     onb_name: 'Adı ne olsun?',
     onb_placeholder: 'Bir isim yaz',
     onb_done: 'Eve götür',
-    onb_next: 'Devam',
-    onb_back: 'Geri',
-    onb_welcome_q: 'Adı ne olsun?',
-    onb_welcome_sub: 'Üst katta yaşar, oyunda tahtanın yanında oturur. {breed} taşlarını eşleştirdikçe özel gücü dolar.',
     onb_go: 'İlk bölümü oyna',
+    dress_title: 'İlk zafer! Yeni dostunu süsle',
+    dress_keep: 'Böyle kalsın',
+    dress_ok: 'Tamam',
 
 
     home_care: 'Bakım',

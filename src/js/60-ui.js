@@ -1796,24 +1796,27 @@ function tryAdopt(breedIdx, cost, need) {
     syncPurse();
   });
 }
-/* shared coat/eye/name picker, used by adoption */
-function customiseSheet(breedIdx, done) {
-  let coat = 0, eye = EYE_COLORS.findIndex(e => e.hex === BREEDS[breedIdx].eyes);
+/* shared coat/eye/name picker, used by adoption and, with `o`, by the
+   card after the first win (maybeDress): what the pet wears now is
+   chosen to start with, and the other button keeps it (`done` with kept) */
+function customiseSheet(breedIdx, done, o) {
+  o = o || {};
+  let coat = o.coat || 0, eye = o.eye !== undefined ? o.eye : EYE_COLORS.findIndex(e => e.hex === BREEDS[breedIdx].eyes);
   if (eye < 0) eye = 0;
   const names = NAME_POOL[BREEDS[breedIdx].species];
   const m = modal(`
-    <h2>${breedName(breedIdx)}</h2>
+    <h2>${o.title || breedName(breedIdx)}</h2>
     <canvas id="csArt" width="140" height="140" style="width:140px;height:140px;align-self:center"></canvas>
     <div class="eyebrow">${T('onb_coat')}</div>
     <div class="choiceGrid" id="csCoats" style="grid-template-columns:repeat(3,1fr)"></div>
     <div class="eyebrow">${T('onb_eyes')}</div>
     <div class="swatches" id="csEyes"></div>
     <div class="eyebrow">${T('onb_name')}</div>
-    <input class="field" id="csName" maxlength="14" placeholder="${T('onb_placeholder')}">
-    <div class="nameSuggest" id="csSuggest">${names.slice(0, 5).map(n => `<button data-n="${n}">${n}</button>`).join('')}</div>
-    <div class="row"><button class="btn ghost" id="csCancel">${T('cancel')}</button>
-    <button class="btn primary" id="csOk">${T('onb_done')}</button></div>
-  `);
+    <input class="field" id="csName" maxlength="14" placeholder="${T('onb_placeholder')}" value="${o.name || ''}">
+    <div class="nameSuggest" id="csSuggest">${names.filter(n => n !== o.name).slice(0, 5).map(n => `<button data-n="${n}">${n}</button>`).join('')}</div>
+    <div class="row"><button class="btn ghost" id="csCancel">${o.cancel || T('cancel')}</button>
+    <button class="btn primary" id="csOk">${o.ok || T('onb_done')}</button></div>
+  `, o.keepIsDone ? { dismissable: false } : undefined);
   const art = () => {
     const c = fitCanvas($('#csArt', m.el), 140, 140);
     c.translate(70, 16);
@@ -1838,7 +1841,7 @@ function customiseSheet(breedIdx, done) {
     art();
   }));
   $$('#csSuggest button', m.el).forEach(b => b.addEventListener('click', () => { $('#csName', m.el).value = b.dataset.n; SFX.tap(); }));
-  $('#csCancel', m.el).addEventListener('click', m.close);
+  $('#csCancel', m.el).addEventListener('click', () => { m.close(); if (o.keepIsDone) done(o.coat, o.eye, o.name, true); });
   $('#csOk', m.el).addEventListener('click', () => {
     const nm = cleanName($('#csName', m.el).value) || pick(names);
     m.close();
@@ -3821,121 +3824,97 @@ function maybeTutorial(def) {
 
 /* ---------------- onboarding ----------------
 
-   TWO SCREENS, NOT FOUR. The first version put a story card, the breed,
-   the coat and the name on four screens before a tile was touched. The
-   game that took the top of both stores in October 2026 puts its player
-   on the board at screen zero, and every screen between the icon and
-   the first move is a place to stop. The animal is this game's whole
-   identity, so choosing one stays; the story is now the heading above
-   that choice, and the name is asked on the welcome card with a good
-   one already filled in — so the player who does not care taps once,
-   and the one who does types. */
+   ONE SCREEN, NOT THREE (1.7.4). 1.7.0 asked for the breed, then the
+   coat and the eyes, then the name on a welcome card, and only then
+   opened level 1: in the month to 17 Dec, 41 new iOS players opened it,
+   38 got through it, 34 started level 1 and 13 won it — the adoption was
+   a minute of choosing for an animal nobody had played with yet. Now the
+   breed is the one choice, because it is the face on the tiles, and the
+   button under it is the first level. The coat, the eyes and the name
+   are offered after the first win (maybeDress), when the animal has done
+   something and the player has a reason to care what it looks like. */
 function runOnboarding() {
   track('onb_open');
   $('#onb').classList.add('on');
   const card = $('#onbCard');
-  let step = 0, breedIdx = 0, coat = 0, eye = 0;
-
-  const dots = n => `<div class="dots">${[0, 1].map(i => `<i class="${i === n ? 'on' : ''}"></i>`).join('')}</div>`;
+  let breedIdx = 0;
   const petVoiceBreed = i => { const b = BREEDS[i], v = b.voice || {}; if (b.species === 'cat') SFX.meow(1.25 * (v.pitch || 1), v); else SFX.bark(1.2 * (v.pitch || 1), v); };
 
   const render = () => {
-    if (step === 0) {
-      card.innerHTML = `
-        <h1 style="font-size:var(--t-h2)">${T('onb_hi')}</h1>
-        <p style="color:var(--text-dim);font-size:var(--t-small)">${T('onb_pick_sub')}</p>
-        <div class="choiceGrid" style="grid-template-columns:repeat(3,1fr)">
-          ${BREEDS.map((b, i) => `
-            <button class="choice ${i === breedIdx ? 'on' : ''}" data-b="${i}">
-              <canvas data-face="${i}" width="84" height="84"></canvas>
-              <span class="nm">${breedName(i)}</span>
-              <span class="ds">${breedDesc(i)}</span>
-            </button>`).join('')}
-        </div>
-        <button class="btn primary wide" id="obNext">${T('onb_next')}</button>
-        ${dots(0)}`;
-      paintArtCanvases(card);
-      $$('[data-b]', card).forEach(b => b.addEventListener('click', () => {
-        breedIdx = +b.dataset.b; coat = 0;
-        eye = Math.max(0, EYE_COLORS.findIndex(e => e.hex === BREEDS[breedIdx].eyes));
-        SFX.tap(); petVoiceBreed(breedIdx);
-        render();
-      }));
-    } else {
-      card.innerHTML = `
-        <canvas id="obArt" width="150" height="122" style="width:150px;height:122px;align-self:center"></canvas>
-        <h2>${T('onb_coat')}</h2>
-        <div class="choiceGrid" style="grid-template-columns:repeat(3,1fr)">
-          ${BREEDS[breedIdx].coats.map((co, i) => `
-            <button class="choice ${i === coat ? 'on' : ''}" data-c="${i}" style="padding:10px 5px">
-              <canvas data-face="${breedIdx}" data-coat="${i}" width="66" height="66"></canvas>
-              <span class="nm" style="font-size:var(--t-small)">${loc(co)}</span>
-            </button>`).join('')}
-        </div>
-        <div class="eyebrow">${T('onb_eyes')}</div>
-        <div class="swatches">
-          ${EYE_COLORS.map((e, i) => `<button class="sw ${i === eye ? 'on' : ''}" data-e="${i}" aria-label="${T('eye_' + e.id)}" title="${T('eye_' + e.id)}" style="background:${e.hex}"></button>`).join('')}
-        </div>
-        <div class="row"><button class="btn ghost" id="obBack">${T('onb_back')}</button>
-        <button class="btn primary" id="obNext">${T('onb_done')}</button></div>
-        ${dots(1)}`;
-      paintArtCanvases(card);
-      const c = fitCanvas($('#obArt'), 150, 122);
-      c.translate(75, 12);
-      drawBody(c, specOf(breedIdx, BREEDS[breedIdx].coats[coat], EYE_COLORS[eye].hex), 74, { mouth: 'smile' });
-      $$('[data-c]', card).forEach(b => b.addEventListener('click', () => { coat = +b.dataset.c; SFX.tap(); render(); }));
-      $$('[data-e]', card).forEach(b => b.addEventListener('click', () => { eye = +b.dataset.e; SFX.tap(); render(); }));
-    }
-    const nx = $('#obNext'); if (nx) nx.addEventListener('click', next);
-    const bk = $('#obBack'); if (bk) bk.addEventListener('click', () => { step--; SFX.tap(); render(); });
+    card.innerHTML = `
+      <h1 style="font-size:var(--t-h2)">${T('onb_hi')}</h1>
+      <p style="color:var(--text-dim);font-size:var(--t-small)">${T('onb_pick_sub')}</p>
+      <div class="choiceGrid" style="grid-template-columns:repeat(3,1fr)">
+        ${BREEDS.map((b, i) => `
+          <button class="choice ${i === breedIdx ? 'on' : ''}" data-b="${i}">
+            <canvas data-face="${i}" width="84" height="84"></canvas>
+            <span class="nm">${breedName(i)}</span>
+            <span class="ds">${breedDesc(i)}</span>
+          </button>`).join('')}
+      </div>
+      <button class="btn primary wide" id="obNext">${T('onb_go')}</button>`;
+    paintArtCanvases(card);
+    $$('[data-b]', card).forEach(b => b.addEventListener('click', () => {
+      breedIdx = +b.dataset.b;
+      SFX.tap(); petVoiceBreed(breedIdx);
+      render();
+    }));
+    $('#obNext').addEventListener('click', next);
   };
   let adopted = false;
   const next = () => {
     audioResume();
     SFX.tap();
-    if (step < 1) { step++; track('onb_step', { step: step }); render(); return; }
-    /* two taps in one frame would adopt twice and greet the first pet
-       by the second one's name */
+    /* two taps in one frame would adopt twice */
     if (adopted) return;
     adopted = true;
-    const p = makePet(breedIdx, coat, eye, pick(NAME_POOL[BREEDS[breedIdx].species]));
-    lookUnlock(breedIdx, coat, eye);
+    const eye = Math.max(0, EYE_COLORS.findIndex(e => e.hex === BREEDS[breedIdx].eyes));
+    const p = makePet(breedIdx, 0, eye, pick(NAME_POOL[BREEDS[breedIdx].species]));
+    lookUnlock(breedIdx, 0, eye);
     SAVE.pets = [p];
     SAVE.activePet = p.id;
+    /* the look and the name are offered after level 1 is won */
+    SAVE.dressDue = 1;
     castChanged();
     persist(true);
-    track('onb_done', { breed: breedIdx, coat: coat, eye: eye });
+    track('onb_done', { breed: breedIdx });
     $('#onb').classList.remove('on');
     petVoiceBreed(breedIdx);
-    welcomeModal(p);
-  };
-  render();
-}
-function welcomeModal(p) {
-  /* the name is asked here, with one already in the field: the card is
-     the first time the animal is called anything, which is the moment
-     a name means something, and the player who does not care taps
-     straight through with a good one */
-  const names = NAME_POOL[BREEDS[p.breed].species];
-  const m = modal(`
-    <canvas id="wcArt" width="160" height="160" style="width:160px;height:160px;align-self:center"></canvas>
-    <h2>${T('onb_welcome_q')}</h2>
-    <input class="field" id="obName" maxlength="14" placeholder="${T('onb_placeholder')}" value="${p.name}">
-    <div class="nameSuggest">${names.filter(n => n !== p.name).slice(0, 5).map(n => `<button data-n="${n}">${n}</button>`).join('')}</div>
-    <p style="font-size:var(--t-small);color:var(--text-dim)">${T('onb_welcome_sub', { breed: breedName(p.breed) })}</p>
-    <button class="btn primary wide" id="wcGo">${T('onb_go')}</button>
-  `, { dismissable: false });
-  const c = fitCanvas($('#wcArt', m.el), 160, 160);
-  c.translate(80, 18);
-  drawBody(c, specOfPet(p), 74, { mouth: 'open' });
-  const field = $('#obName', m.el);
-  $$('[data-n]', m.el).forEach(b => b.addEventListener('click', () => { field.value = b.dataset.n; SFX.tap(); }));
-  $('#wcGo', m.el).addEventListener('click', () => {
-    const nm = cleanName(field.value);
-    if (nm && nm !== p.name) { p.name = nm; persist(true); }
-    m.close();
     renderHome();
     setScreen('map');
     setTimeout(() => openLevelIntro(1), 340);
-  });
+  };
+  render();
 }
+/* After the first win, on the first screen off the board: the coat, the
+   eyes and the name the adoption used to ask for, free to choose for an
+   animal that has just won something. Once; "keep" keeps what the
+   adoption gave. Google's and Apple's prompts and Game Center wait for
+   this card to close (nativeLate, 54-native.js). It opens inside
+   setScreen, so the win card's "carry on" (goOn) finds a sheet open and
+   waits for it before level 2. */
+function maybeDress() {
+  if (!SAVE.dressDue || !(SAVE.stars && SAVE.stars[1]) || SCREEN === 'game') return;
+  if (sheetIsOpen() && document.querySelector('#csOk')) return;     /* already up */
+  const p = activePet();
+  if (!p) { SAVE.dressDue = 0; nativeLate(); return; }
+  /* still owed while the card is up, so nativeLate waits for it, and a
+     player who closes the app on it meets it again */
+  track('dress_open');
+  customiseSheet(p.breed, (coat, eye, name, kept) => {
+    SAVE.dressDue = 0;
+    persist(true);
+    if (!kept) {
+      const changed = { coat: coat !== p.coat ? 1 : 0, eye: eye !== p.eye ? 1 : 0, name: name !== p.name ? 1 : 0 };
+      p.coat = coat; p.eye = eye; p.name = name;
+      lookUnlock(p.breed, coat, eye);
+      castChanged();
+      persist(true);
+      track('dress_done', changed);
+      petVoice(p, 1.1);
+      if (typeof renderHome === 'function') renderHome();
+    } else track('dress_keep');
+    nativeLate();
+  }, { coat: p.coat, eye: p.eye, name: p.name, title: T('dress_title'), cancel: T('dress_keep'), ok: T('dress_ok'), keepIsDone: true });
+}
+EV.on('screen', s => { if (s !== 'game') maybeDress(); });

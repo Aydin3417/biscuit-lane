@@ -157,6 +157,10 @@ const ADS = {
        (ADS.available is false until this has run), and the first screen
        after the win starts it (70-boot.js). */
     if (!(SAVE.stars && SAVE.stars[1])) return Promise.resolve(false);
+    /* nor while the new pet's dress card is still owed (1.7.4): the win
+       card's video slot asks for init, and the prompts landed on top of
+       the win card and then the dress card. nativeLate starts it after. */
+    if (SAVE.dressDue) return Promise.resolve(false);
     if (this.initing) return this.initing;
     if (!this.ready()) return Promise.resolve(false);
     const A = this.plugin;
