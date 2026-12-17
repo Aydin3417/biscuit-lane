@@ -302,6 +302,8 @@
   "goal_rescue": "Bring {n} heim",
   "tut_swap": "Zieh eine Kachel auf ihre Nachbarin, um sie zu tauschen.",
   "tut_match": "Bring drei gleiche Gesichter in eine Reihe, um sie zu räumen.",
+  "guide_swap": "Wisch dieses Teil und bilde eine Reihe!",
+  "guide_fire": "Jetzt die Rakete wischen und zünden!",
   "tut_special": "Vier in einer Reihe geben eine Rakete. Fünf einen Stern.",
   "tut_pet": "Hier sitzt {name}. Gleiche {breed}-Kacheln, um den Zug aufzuladen.",
   "a11y_cell": "{what}, Reihe {r} von {rows}, Spalte {c} von {cols}",

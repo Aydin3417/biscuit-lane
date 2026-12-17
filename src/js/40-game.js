@@ -394,6 +394,20 @@ function startLevel(n, opts) {
   G.chain = 0; G.bestChain = res ? (res.bestChain || 0) : 0; G.bestShown = false;
   G.over = false; G.busy = true;
   G.sel = null; G.armed = null; G.armedFirst = null;
+  /* THE FIRST TWO MOVES OF THE GAME ARE LED, NOT SUGGESTED (1.7.3).
+
+     Read from the live events on 17 Dec 2026: of 17 iOS players who
+     started level 1 since 1.6.1, 8 won it and 5 left without a single
+     legal move, after 22 to 143 seconds on the board — one pressed
+     shuffle and quit. A hand that appeared on a full board of bright
+     tiles, with three booster buttons under it, was not enough. Until
+     level 1 has been won once, the board is dimmed but for the two tiles
+     of the move, the hand and a line of words are there from the first
+     frame, and only that move is taken; the second (the rocket the first
+     one makes) the same way. After that the level is the player's. */
+  G.guide = (n === 1 && !(SAVE.stars && SAVE.stars[1])) ? { left: 2, move: null, at: 0, nudge: 0 } : null;
+  /* how the first level is actually being played, for the events */
+  G.touches = 0; G.badSwaps = 0;
   G.particles = []; G.floats = []; G.beams = []; G.rings = [];
   G.rescued = res ? (res.rescued || 0) : 0;
   /* a level kept before there could be a second carry-on says usedExtra */
@@ -741,6 +755,12 @@ function syncStars() {
 function buildBoosterBar() {
   const box = $('#boosters');
   box.innerHTML = '';
+  /* Not on a new player's first board. The one player in the 17 Dec
+     events who touched anything on level 1 without making a move pressed
+     shuffle, and three buttons with numbers on them under a board are
+     three more things to wonder about before the first swap. The space
+     is kept, so the board does not move when they arrive on level 2. */
+  box.style.visibility = (G.n === 1 && !(SAVE.stars && SAVE.stars[1])) ? 'hidden' : '';
   ['hammer', 'swap', 'shuffle'].forEach(id => {
     const b = BOOSTERS.find(x => x.id === id);
     const el = document.createElement('button');
@@ -3148,6 +3168,14 @@ function drawSpark(P) {
 function spendMove() {
   G.moves = Math.max(0, G.moves - 1);
   G.made = (G.made || 0) + 1;
+  /* the first legal move of a new player's game, and how long it took */
+  if (G.n === 1 && G.made === 1 && !(SAVE.stars && SAVE.stars[1])) {
+    track('first_move', { sec: Math.round((now() - G.startedAt) / 1000), touches: G.touches, bad: G.badSwaps, guided: G.guide ? 1 : 0 });
+  }
+  if (G.guide) {
+    G.guide.left--; G.guide.move = null;
+    if (G.guide.left <= 0) G.guide = null;
+  }
   /* the last three moves get their own low note */
   if (G.moves > 0 && G.moves <= 3) SFX.tension(1 - (G.moves - 1) / 3);
   const el = $('#movesBox');
@@ -3195,6 +3223,7 @@ async function tryMove(a, b) {
   if (stale(_ep)) return;
 
   if (!legal) {
+    G.badSwaps = (G.badSwaps || 0) + 1;
     swapTiles(G.B, a, b);
     setTarget(ta, a[1], a[0], .17);
     setTarget(tb, b[1], b[0], .17);
@@ -3887,6 +3916,7 @@ function renderGame(dt) {
     c.stroke();
     c.restore();
   }
+  if (G.guide && G.guide.move && !G.busy && !G.over) drawGuideVeil(c, G.guide, tsec);
   if (G.hint && !G.busy && !G.over) {
     G.hint.forEach(([r, c2]) => {
       drawHintRing(c, cellX(c2) + G.cell / 2, cellY(r) + G.cell / 2, G.cell, tsec, PAL.sage);
@@ -3926,7 +3956,7 @@ function renderGame(dt) {
      gave, ring gold three times once the board has dealt in. A rocket
      drawn on a tile among sixty-four is easy to miss, and a thing paid
      for that cannot be found reads as a thing not given. */
-  if (G.giftShow > 0 && !G.busy && G.giftCells) {
+  if (G.giftShow > 0 && !G.busy && G.giftCells && !G.guide) {
     G.giftShow -= dt; G.giftBeat -= dt;
     if (G.giftBeat <= 0) {
       G.giftBeat = .8;
@@ -4008,7 +4038,12 @@ function renderGame(dt) {
   /* idle hint. Sooner on the opening levels: a person who has never
      played this has stopped because they do not know what a move looks
      like yet, and five seconds of that is a first session ending. */
-  if (!G.busy && !G.over) {
+  if (G.guide && !G.busy && !G.over) {
+    /* the led move is there at once and stays until it is played */
+    if (!G.guide.move) { G.guide.move = bestHint(); G.guide.at = performance.now() / 1000; }
+    if (!G.guide.move) G.guide = null;       /* a board with no move: shuffled under us; let it be */
+    else { G.hint = G.guide.move; G.hintAt = G.guide.at; }
+  } else if (!G.busy && !G.over) {
     G.hintT += dt;
     if (G.hintT > (G.n > 0 && G.n <= 5 ? 3 : 5) && !G.hint) { G.hint = bestHint(); G.hintAt = performance.now() / 1000; }
   } else { G.hint = null; }
@@ -4118,6 +4153,89 @@ function drawGuide(c, hint, tsec) {
   else { u = 1; press = 0; alpha = 1 - (k - .82) / .18; }
   if (reduceMotion()) { u = .5; press = 1; alpha = 1; }
   drawGuideHand(c, ax + (bx - ax) * u + G.cell * .04, ay + (by - ay) * u + G.cell * .06, G.cell * .92, press, alpha);
+}
+
+/* The led move (G.guide, see startLevel): everything but the two tiles
+   goes dark, the two are held in a lit pill, and one line of words sits
+   on the dark part of the board away from them. On the first-run
+   screenshot the hint was a pale ring the width of a tile line on a
+   7x7 of bright faces, with three booster buttons below it; this is the
+   one thing on the screen. A wrong swipe makes the pill flash and the
+   words shake, rather than nothing happening. */
+function drawGuideVeil(c, gd, tsec) {
+  const [a, b] = gd.move;
+  const s = G.cell;
+  const x0 = cellX(0), y0 = cellY(0), w = G.B.w * s, h = G.B.h * s;
+  const px = cellX(Math.min(a[1], b[1])) + s * .04, py = cellY(Math.min(a[0], b[0])) + s * .04;
+  const pw = (Math.abs(a[1] - b[1]) + 1) * s - s * .08, ph = (Math.abs(a[0] - b[0]) + 1) * s - s * .08;
+  const since = tsec - gd.at;
+  const fade = reduceMotion() ? 1 : Math.min(1, since / .35);
+  const nudge = gd.nudge ? Math.max(0, 1 - (tsec - gd.nudge) / .6) : 0;
+  c.save();
+  /* the dark, with the pill cut out of it: both outlines in one path
+     (rr starts a path of its own, so it cannot draw the pair) */
+  const outline = (x, y, ww, hh, r) => {
+    r = Math.min(r, ww / 2, hh / 2);
+    c.moveTo(x + r, y);
+    c.arcTo(x + ww, y, x + ww, y + hh, r); c.arcTo(x + ww, y + hh, x, y + hh, r);
+    c.arcTo(x, y + hh, x, y, r); c.arcTo(x, y, x + ww, y, r);
+    c.closePath();
+  };
+  c.beginPath();
+  outline(x0 - s * .06, y0 - s * .06, w + s * .12, h + s * .12, s * .3);
+  outline(px, py, pw, ph, s * .26);
+  c.fillStyle = rgba('#120C06', .62 * fade);
+  c.fill('evenodd');
+  /* the pill's edge, warm, breathing; red for a moment after a wrong swipe */
+  const breathe = reduceMotion() ? .7 : .55 + .35 * Math.sin(tsec * 4.2);
+  c.lineWidth = Math.max(2, s * .07);
+  c.strokeStyle = nudge > 0 ? rgba('#E8604C', .5 + .5 * nudge) : rgba('#FFD36B', breathe * fade);
+  rr(c, px, py, pw, ph, s * .26); c.stroke();
+  /* the words: on the half of the board the move is not in */
+  const isRocket = [a, b].some(([r, c2]) => { const t = G.B.cell[r][c2].tile; return t && (t.sp === SP.ROW || t.sp === SP.COL); });
+  const text = T(isRocket ? 'guide_fire' : 'guide_swap');
+  const fs = Math.max(13, Math.round(s * .34));
+  c.font = '800 ' + fs + 'px Grandstander, sans-serif';
+  const maxW = w * .86;
+  const words = text.split(' '), lines = [];
+  let line = '';
+  words.forEach(wd => {
+    const t = line ? line + ' ' + wd : wd;
+    if (c.measureText(t).width > maxW && line) { lines.push(line); line = wd; } else line = t;
+  });
+  if (line) lines.push(line);
+  const lh = fs * 1.22;
+  const bw = Math.min(w * .94, Math.max(...lines.map(l => c.measureText(l).width)) + fs * 1.6);
+  const bh = lines.length * lh + fs * .9;
+  const moveMid = (Math.min(a[0], b[0]) + Math.max(a[0], b[0]) + 1) / 2;
+  const below = moveMid < G.B.h / 2;
+  let by = below ? py + ph + s * .55 : py - s * .55 - bh;
+  by = Math.max(y0 + s * .1, Math.min(y0 + h - bh - s * .1, by));
+  const shake = nudge > 0 && !reduceMotion() ? Math.sin((tsec - gd.nudge) * 48) * s * .08 * nudge : 0;
+  const bx = x0 + (w - bw) / 2 + shake;
+  c.globalAlpha = fade;
+  c.shadowColor = 'rgba(0,0,0,.35)'; c.shadowBlur = s * .2; c.shadowOffsetY = s * .06;
+  c.fillStyle = '#FFF3E4';
+  rr(c, bx, by, bw, bh, s * .24); c.fill();
+  c.shadowColor = 'transparent';
+  c.lineWidth = Math.max(1.5, s * .04); c.strokeStyle = '#2A2118';
+  rr(c, bx, by, bw, bh, s * .24); c.stroke();
+  c.fillStyle = '#2A2118';
+  c.textAlign = 'center'; c.textBaseline = 'middle';
+  lines.forEach((l, i) => c.fillText(l, bx + bw / 2, by + fs * .45 + lh * (i + .5)));
+  c.restore();
+}
+/* Is this swap the one being led? Either way round. */
+function guideAllows(a, b) {
+  const m = G.guide && G.guide.move;
+  if (!m) return true;
+  const same = (p, q) => p[0] === q[0] && p[1] === q[1];
+  return (same(a, m[0]) && same(b, m[1])) || (same(a, m[1]) && same(b, m[0]));
+}
+function guideRefuse() {
+  if (G.guide) G.guide.nudge = performance.now() / 1000;
+  G.badSwaps = (G.badSwaps || 0) + 1;
+  SFX.bad(); buzz(HAP.no);
 }
 
 function bestHint() {
@@ -4402,6 +4520,13 @@ function bindBoard() {
   const down = ev => {
     /* a tap during the fireworks is somebody who has seen enough */
     if (G.finale) { G.finaleSkip = true; return; }
+    /* Every touch of a new player's first board is counted, and the
+       first one is told, busy or not: on 17 Dec the events could not say
+       whether the five who never moved had touched the board at all. */
+    if (G.B && G.n === 1 && !(SAVE.stars && SAVE.stars[1])) {
+      G.touches = (G.touches || 0) + 1;
+      if (G.touches === 1) track('first_touch', { sec: Math.round((now() - G.startedAt) / 1000), busy: G.busy ? 1 : 0, over: G.over ? 1 : 0, guide: G.guide ? 1 : 0 });
+    }
     if (G.busy || G.over || !G.B) return;
     audioResume();
     const p = boardPos(ev);
@@ -4413,7 +4538,7 @@ function bindBoard() {
     try { cv.setPointerCapture && cv.setPointerCapture(ev.pointerId); } catch (e) { /* no live pointer */ }
     start = { r: p[0], c: p[1], x: ev.clientX, y: ev.clientY };
     moved = false;
-    G.hintT = 0; G.hint = null;
+    if (!G.guide) { G.hintT = 0; G.hint = null; }
 
     if (G.armed === 'hammer') { useHammer(p[0], p[1]); start = null; return; }
     if (G.armed === 'swap') {
@@ -4430,8 +4555,14 @@ function bindBoard() {
     const cell = openCell(G.B, p[0], p[1]);
     if (!cell || !cell.tile) return;
     if (G.sel && (Math.abs(G.sel[0] - p[0]) + Math.abs(G.sel[1] - p[1])) === 1) {
-      tryMove(G.sel, [p[0], p[1]]);
+      if (guideAllows(G.sel, [p[0], p[1]])) tryMove(G.sel, [p[0], p[1]]);
+      else { G.sel = null; guideRefuse(); }
       start = null;
+      return;
+    }
+    /* while a move is led, only its two tiles can be picked up */
+    if (G.guide && G.guide.move && !G.guide.move.some(q => q[0] === p[0] && q[1] === p[1])) {
+      G.sel = null; start = { r: p[0], c: p[1], x: ev.clientX, y: ev.clientY, refused: true };
       return;
     }
     G.sel = [p[0], p[1]];
@@ -4446,12 +4577,18 @@ function bindBoard() {
       let b;
       if (Math.abs(dx) > Math.abs(dy)) b = [start.r, start.c + (dx > 0 ? 1 : -1)];
       else b = [start.r + (dy > 0 ? 1 : -1), start.c];
-      if (openCell(G.B, b[0], b[1])) tryMove([start.r, start.c], b);
+      if (start.refused || !guideAllows([start.r, start.c], b)) guideRefuse();
+      else if (openCell(G.B, b[0], b[1])) tryMove([start.r, start.c], b);
       else SFX.bad();
       start = null;
     }
   };
-  const up = () => { start = null; };
+  const up = () => {
+    /* a tap on a tile the led move is not about: say so on release, so
+       a drag that turns out to be the right one is not refused first */
+    if (start && start.refused && !moved) guideRefuse();
+    start = null;
+  };
   cv.addEventListener('keydown', onBoardKey);
   /* a pointer press hides the keyboard cursor again */
   cv.addEventListener('pointerdown', () => { G.keyMode = false; });

@@ -27,6 +27,9 @@ const mock = cloud => `
   };
   window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'ios', Plugins: { PawtikaNative } };
   try { localStorage.setItem('pawtika-debug', '1'); } catch (e) {}
+  /* a player who has won level 1: launch holds the consent form, Apple's
+     prompt and Game Center back from one who has not (1.7.3) */
+  try { if (!localStorage.getItem('pawtika-v1') && !sessionStorage.getItem('freshPlayer')) localStorage.setItem('pawtika-v1', JSON.stringify({ stars: { 1: 3 }, scores: { 1: 9000 }, reached: 2 })); } catch (e) {}
 `;
 
 (async () => {

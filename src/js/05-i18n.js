@@ -286,6 +286,8 @@ const STRINGS = {
 
     tut_swap: 'Drag one tile onto its neighbour to swap them.',
     tut_match: 'Line up three of the same face to clear them.',
+    guide_swap: 'Swipe this tile to make a match!',
+    guide_fire: 'Now swipe the rocket to set it off!',
     tut_special: 'Four in a row makes a rocket. Five makes a star.',
     tut_pet: '{name} sits here. Match {breed} tiles to charge their move.',
     /* spoken to screen readers and shown in the keyboard help */
@@ -725,6 +727,8 @@ const STRINGS = {
 
     tut_swap: 'Bir taşı yanındakinin üstüne sürükle, yer değiştirsinler.',
     tut_match: 'Aynı resimden 3 tanesini yan yana getir, patlasınlar.',
+    guide_swap: 'Bu taşı kaydır, eşleştir!',
+    guide_fire: 'Şimdi roketi kaydır, patlasın!',
     tut_special: '4 taş yan yana roket, 5 taş yıldız yapar.',
     tut_pet: '{name} burada oturuyor. {breed} taşlarını eşleştirdikçe özel gücü dolar.',
     a11y_cell: '{what}, {rows} satırdan {r}. satır, {cols} sütundan {c}. sütun',

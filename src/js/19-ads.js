@@ -147,6 +147,16 @@ const ADS = {
      not start leaves every slot unavailable, which is the right failure. */
   init() {
     if (this.inited) return Promise.resolve(true);
+    /* Not before the first level is won (1.7.3). init is where Google's
+       consent form and Apple's tracking prompt come from, and it ran at
+       launch: on a new player's phone the first minute held the adoption
+       sheets, then those two system dialogs, then Game Center's, before
+       a single tile had moved. Apple asks for none of that ahead of the
+       first play, and the five players of 17 Dec who never moved on
+       level 1 had all been through it. Nothing on level 1 offers a video
+       (ADS.available is false until this has run), and the first screen
+       after the win starts it (70-boot.js). */
+    if (!(SAVE.stars && SAVE.stars[1])) return Promise.resolve(false);
     if (this.initing) return this.initing;
     if (!this.ready()) return Promise.resolve(false);
     const A = this.plugin;

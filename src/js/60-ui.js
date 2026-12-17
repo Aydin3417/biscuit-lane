@@ -1887,7 +1887,7 @@ function customiseSheet(breedIdx, done) {
    the system decides itself whether to show it (Apple: three times a
    year at most), so there is no question of ours in front of it to gate
    anything. It is asked at a moment that is already good: a first
-   three-star clear from level six, or a third nap put to bed. Once,
+   three-star clear from level three, or a third nap put to bed. Once,
    and once more two months later for somebody still playing. */
 function nativeReview() {
   const P = (window.Capacitor && window.Capacitor.Plugins) || {};
@@ -1904,7 +1904,11 @@ function maybeAskForAReview(why) {
   const R = nativeReview();
   if (R) {
     const r = SAVE.rated;
-    const ready = why === 'nap' ? (SAVE.nap && SAVE.nap.solved >= 3) : SAVE.reached >= 6;
+    /* From the third level's three-star clear (reached 4), not the
+       fifth's: on 17 Dec only 3 of 41 new players had got that far, so
+       in two months almost nobody had been asked and the page still had
+       no rating at all. */
+    const ready = why === 'nap' ? (SAVE.nap && SAVE.nap.solved >= 3) : SAVE.reached >= 4;
     const again = r.asked && (r.n || 1) < 2 && now() - r.asked > 60 * DAY && SAVE.reached >= 25;
     if (!ready || (r.asked && !again)) return;
     r.asked = now(); r.n = (r.n || 0) + 1;
@@ -3270,7 +3274,7 @@ function confirmQuit() {
   $('#qNo', m.el).addEventListener('click', m.close);
   $('#qYes', m.el).addEventListener('click', () => {
     m.close();
-    track('level_quit', { n: G.n, left: G.moves });
+    track('level_quit', { n: G.n, left: G.moves, touches: G.touches || 0, bad: G.badSwaps || 0 });
     if (ends) SAVE.winRun = 0;
     evLost();
     if (refund) returnHeart(); else forfeitHeart();
@@ -3745,7 +3749,8 @@ function maybeTutorial(def) {
     const ep = G.epoch;
     setTimeout(nudgeHint, 520);
     setTimeout(() => {
-      if (G.epoch === ep && !G.made && !G.over && SCREEN === 'game') toast(T('tut_swap') + ' ' + T('tut_match'), null, 4500);
+      /* the led move (G.guide, 1.7.3) has its words on the board itself */
+      if (G.epoch === ep && !G.made && !G.over && !G.guide && SCREEN === 'game') toast(T('tut_swap') + ' ' + T('tut_match'), null, 4500);
     }, 6500);
     return;
   }

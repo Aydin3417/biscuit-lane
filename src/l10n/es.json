@@ -302,6 +302,8 @@
   "goal_rescue": "Lleva {n} a casa",
   "tut_swap": "Arrastra una ficha sobre su vecina para intercambiarlas.",
   "tut_match": "Alinea tres caras iguales para despejarlas.",
+  "guide_swap": "¡Desliza esta ficha para combinar!",
+  "guide_fire": "¡Ahora desliza el cohete para lanzarlo!",
   "tut_special": "Cuatro en fila hacen un cohete. Cinco, una estrella.",
   "tut_pet": "{name} se sienta aquí. Combina fichas de {breed} para cargar su truco.",
   "a11y_cell": "{what}, fila {r} de {rows}, columna {c} de {cols}",

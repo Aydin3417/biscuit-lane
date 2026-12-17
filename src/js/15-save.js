@@ -95,7 +95,7 @@ const SAVE_VERSION = 2;
 /* what a build calls itself when it reports anything. Bumped by hand,
    with android/app/build.gradle's versionName, so a crash from an old
    install is not read as one from the current one. */
-const APP_VERSION = '1.7.2';
+const APP_VERSION = '1.7.3';
 
 function migrate(d) {
   const v = d.v || 1;
@@ -542,7 +542,14 @@ function formOf() {
    level came before the one about to be played. */
 function adaptMoves(n, base, fails) {
   const rule = tuneAdapt();
-  if (!rule.on || n < 15 || n === DAILY_LEVEL || (SAVE.stars && SAVE.stars[n])) return 0;
+  if (!rule.on || n === DAILY_LEVEL || (SAVE.stars && SAVE.stars[n])) return 0;
+  /* The opening, lost once: three more moves, then four, then five (1.7.3).
+     The form below is never read here (it needs FORM_MIN first tries),
+     and the help after three losses came from level 15 on — so a new
+     player who lost level 4 or 9 met the same board with the same budget
+     until they left. Of 41 new iOS players in the month to 17 Dec, 7
+     reached level 3 and 3 level 5. Never a cut here, only help. */
+  if (n < 15) return n >= 2 && fails >= 1 ? Math.min(5, 2 + fails) : 0;
   const k = rule.k || 1;
   if (fails >= 3) {
     const help = Math.min(isGate(n) ? 3 : 4, fails - 2);

@@ -246,6 +246,9 @@ function boot() {
   if (ADS.ready()) ADS.init();
   /* Game Center, and a game further on in iCloud than on this phone */
   nativeBoot(cloudOffer);
+  /* and, for a player who had not won level 1 at launch, both of them
+     after that win, when the board has been left */
+  EV.on('screen', s => { if (s !== 'game') nativeLate(); });
   /* tonight's cushions and the next rung, made off the main thread while
      the player is still looking at the room */
   if (SAVE.reached >= tuneNapFrom()) setTimeout(() => NAP.warm(), 2500);
@@ -334,7 +337,7 @@ function boot() {
       if (SCREEN === 'game' && G.B && !G.over) {
         const need = G.goals.reduce((s, g) => s + g.need, 0) || 1;
         const have = G.goals.reduce((s, g) => s + Math.min(g.have, g.need), 0);
-        track('level_hide', { n: G.n, made: G.made || 0, left: G.moves, prog: have / need, sec: Math.round((now() - G.startedAt) / 1000) });
+        track('level_hide', { n: G.n, made: G.made || 0, left: G.moves, prog: have / need, sec: Math.round((now() - G.startedAt) / 1000), touches: G.touches || 0, bad: G.badSwaps || 0 });
       } else track('hide', { scr: SCREEN });
       /* the one moment a batch is worth sending: the player has
          stopped, so nothing is competing for the frame */

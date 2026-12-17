@@ -63,6 +63,9 @@ const mock = mode => `
   };
   window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'ios', Plugins: { AdMob } };
   try { localStorage.setItem('pawtika-debug', '1'); } catch (e) {}
+  /* a player who has won level 1: launch holds the consent form, Apple's
+     prompt and Game Center back from one who has not (1.7.3) */
+  try { if (!localStorage.getItem('pawtika-v1') && !sessionStorage.getItem('freshPlayer')) localStorage.setItem('pawtika-v1', JSON.stringify({ stars: { 1: 3 }, scores: { 1: 9000 }, reached: 2 })); } catch (e) {}
 `;
 
 (async () => {
@@ -70,6 +73,28 @@ const mock = mode => `
   const browser = await launch();
   let bad = 0;
   const ok = (cond, name, got) => { console.log((cond ? '  ✓ ' : '  ✗ ') + name + (cond ? '' : '   got ' + JSON.stringify(got))); if (!cond) bad++; };
+
+  /* A new player: nothing of Google's or Apple's before level 1 is won,
+     then both on the first screen after the win. */
+  {
+    const page = await browser.newPage();
+    await page.addInitScript(() => { try { sessionStorage.setItem('freshPlayer', '1'); } catch (e) {} });
+    await page.addInitScript(mock('att'));
+    await page.goto(at('/pawtika.html'), { waitUntil: 'load' });
+    await page.waitForFunction(() => window.BL && window.BL.ADS, null, { timeout: 20000 });
+    await page.waitForTimeout(900);
+    const early = await page.evaluate(() => ({ calls: __ad.calls.slice(), inited: BL.ADS.inited, avail: BL.ADS.available('carry') }));
+    console.log('fresh');
+    ok(!early.calls.includes('consent') && !early.calls.includes('att') && !early.inited, 'a new player meets no consent form and no tracking prompt at launch', early);
+    const late = await page.evaluate(async () => {
+      BL.save.stars[1] = 3; BL.save.reached = 2;
+      BL.setScreen('game'); BL.setScreen('home');
+      await new Promise(r => setTimeout(r, 900));
+      return { calls: __ad.calls.slice(), inited: BL.ADS.inited };
+    });
+    ok(late.calls.includes('consent') && late.calls.includes('att') && late.inited, 'and meets both once level 1 is won and the board is left', late);
+    await page.close();
+  }
 
   for (const mode of ['att', 'nofill', 'watched', 'closed', 'slow']) {
     const page = await browser.newPage();
@@ -160,7 +185,9 @@ const mock = mode => `
         S.created = Date.now();
         out.installDay = A.breakDue(40);
         S.created = Date.now() - 3 * 86400000;
-        out.early = A.breakDue(12);
+        /* level 2, not 12: with the debug flag the live tune is fetched,
+           and its `from` is not the compiled 20 */
+        out.early = A.breakDue(2);
         S.granted = { tx: 1 };
         out.payer = A.breakDue(40);
         S.granted = {};
@@ -183,7 +210,7 @@ const mock = mode => `
       });
       ok(b.noUnit === false, 'no interstitial unit, no break', b);
       ok(b.installDay === false, 'never on the day of install', b);
-      ok(b.early === false, 'never before level 20', b);
+      ok(b.early === false, 'never on the opening levels', b);
       ok(b.payer === false, 'never for a player who has paid', b);
       ok(b.due === true, 'due after enough wins, past its level, outside the gap', b);
       ok(b.quiet === false, 'never on top of a chest or a stage-up', b);

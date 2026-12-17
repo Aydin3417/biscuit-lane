@@ -94,9 +94,25 @@ EV.on('won', () => {
 /* After launch: Game Center, then whether iCloud holds a game further on
    than this one. `offer` is the interface's (60-ui.js): it draws the
    question and, on a yes, hands the copy back to take. */
+/* The things launch held back from a player who had not yet won level 1:
+   Game Center, and the ads with their consent and tracking prompts. Once,
+   on the first screen that is not the board after that win. */
+function nativeLate() {
+  if (!(SAVE.stars && SAVE.stars[1])) return;
+  if (typeof ADS !== 'undefined' && ADS.ready() && !ADS.inited) ADS.init();
+  if (KIT.later && KIT.ready()) {
+    KIT.later = false;
+    setTimeout(() => { if (SAVE.settings.gc !== false) KIT.signIn(); }, 2500);
+  }
+}
 function nativeBoot(offer) {
   if (!KIT.ready()) return;
-  setTimeout(() => { if (SAVE.settings.gc !== false) KIT.signIn(); }, 3500);
+  /* Game Center's sign-in is a sheet over the game for a player who is
+     not signed in, and it came 3.5 s after launch — on a new player's
+     phone, on top of the adoption. After the first win instead
+     (nativeLate, from the first screen after it). */
+  if (SAVE.stars && SAVE.stars[1]) setTimeout(() => { if (SAVE.settings.gc !== false) KIT.signIn(); }, 3500);
+  else KIT.later = true;
   setTimeout(async () => {
     const theirs = await KIT.read();
     if (!theirs || saveProgress(theirs) <= saveProgress(SAVE)) return;

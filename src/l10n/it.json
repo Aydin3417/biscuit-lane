@@ -302,6 +302,8 @@
   "goal_rescue": "Accompagna a casa {n}",
   "tut_swap": "Trascina una tessera sulla vicina per scambiarle.",
   "tut_match": "Allinea tre musi uguali per eliminarli.",
+  "guide_swap": "Scorri questa tessera per fare un tris!",
+  "guide_fire": "Ora scorri il razzo per farlo partire!",
   "tut_special": "Quattro in fila fanno un razzo. Cinque, una stella.",
   "tut_pet": "{name} sta qui. Abbina le tessere {breed} per caricare la sua mossa.",
   "a11y_cell": "{what}, riga {r} di {rows}, colonna {c} di {cols}",

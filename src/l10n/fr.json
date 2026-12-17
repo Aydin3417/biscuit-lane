@@ -302,6 +302,8 @@
   "goal_rescue": "Ramène {n} petits",
   "tut_swap": "Fais glisser une tuile sur sa voisine pour les échanger.",
   "tut_match": "Aligne trois museaux identiques pour les effacer.",
+  "guide_swap": "Fais glisser cette tuile pour aligner !",
+  "guide_fire": "Maintenant, fais glisser la fusée pour la lancer !",
   "tut_special": "Quatre alignés font une fusée. Cinq font une étoile.",
   "tut_pet": "{name} est assis ici. Assemble des tuiles {breed} pour charger son pouvoir.",
   "a11y_cell": "{what}, ligne {r} sur {rows}, colonne {c} sur {cols}",

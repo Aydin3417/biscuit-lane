@@ -302,6 +302,8 @@
   "goal_rescue": "Leve {n} para casa",
   "tut_swap": "Arraste uma peça para cima da vizinha para trocá-las de lugar.",
   "tut_match": "Alinhe três carinhas iguais para limpá-las.",
+  "guide_swap": "Deslize esta peça para combinar!",
+  "guide_fire": "Agora deslize o foguete para lançá-lo!",
   "tut_special": "Quatro em linha viram um foguete. Cinco viram uma estrela.",
   "tut_pet": "{name} fica aqui. Combine peças de {breed} para carregar o truque.",
   "a11y_cell": "{what}, linha {r} de {rows}, coluna {c} de {cols}",
