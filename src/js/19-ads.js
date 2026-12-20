@@ -60,11 +60,17 @@ const AD_UNITS = {
 
      Made on 17 Nov 2026: "Pawtika Interstitial iOS", in the same account
      as the rewarded unit, at the owner's word ("bölüm arası reklamı da
-     kapalıdan açığa getir"). Android stays empty: there is no Play
-     release. The store copy that promised no forced ads was rewritten
-     with it, in all seven languages (store/LISTING.md, store/l10n). */
+     kapalıdan açığa getir"). Android stayed empty then: there was no
+     Play release. The store copy that promised no forced ads was rewritten
+     with it, in all seven languages (store/LISTING.md, store/l10n).
+
+     Android's made on 20 Dec 2026, "Pawtika Interstitial Android", for
+     the Play closed test (1.7.5): the same break, the same rules, so a
+     tester sees the game a stranger will. Until the app is public on Play
+     AdMob cannot link it to its store listing and serves it limited, so
+     a quiet break in the test is that, not a bug. */
   interIos: 'ca-app-pub-3062307440336080/6525947026',
-  interAndroid: '',
+  interAndroid: 'ca-app-pub-3062307440336080/2839742019',
   testInterIos: 'ca-app-pub-3940256099942544/4411468910',
   testInterAndroid: 'ca-app-pub-3940256099942544/1033173712'
 };
