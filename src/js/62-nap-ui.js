@@ -240,7 +240,7 @@ function napSpecs(n) {
 function napSprite(spec, size, awake) {
   const key = (NS.b ? NS.b.n : 0) + ':' + spec.breed.id + ':' + spec.fur + ':' + spec.eyes + ':' + (spec.hat || '') + ':' + size + ':' + (awake ? 1 : 0);
   if (NS.sprites[key]) return NS.sprites[key];
-  const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+  const dpr = pixelRatio();
   const cv = document.createElement('canvas');
   cv.width = cv.height = Math.ceil(size * dpr);
   const c = cv.getContext('2d');
@@ -270,7 +270,7 @@ function napLayout() {
    and stamped every frame. */
 function napPaintLayer() {
   const b = NS.b, n = b.n, S = NS.cvs;
-  const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+  const dpr = pixelRatio();
   const L = document.createElement('canvas');
   L.width = L.height = Math.ceil(S * dpr);
   const c = L.getContext('2d');
@@ -433,9 +433,11 @@ function napDraw() {
     return true;
   });
 }
-function napLoop() {
+const NAP_PACE = pacer();
+function napLoop(t) {
   NS.raf = requestAnimationFrame(napLoop);
   if (document.hidden || SCREEN !== 'nap') return;
+  if (!paced(NAP_PACE, t)) return;
   napDraw();
   /* the clock on the screen, once a second is plenty */
   const s = Math.floor(napElapsed() / 1000);

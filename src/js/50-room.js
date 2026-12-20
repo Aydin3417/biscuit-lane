@@ -64,12 +64,16 @@ function roomStart() {
   roomLayout();
   ROOM.running = true;
   ROOM.lastT = performance.now();
+  const pace = pacer();
   const loop = t => {
     if (!ROOM.running) return;
-    const dt = Math.min(.05, (t - ROOM.lastT) / 1000);
-    ROOM.lastT = t;
-    renderRoom(dt);
     ROOM.raf = requestAnimationFrame(loop);
+    if (!paced(pace, t)) return;
+    const raw = (t - ROOM.lastT) / 1000;
+    const dt = Math.min(.05, raw);
+    ROOM.lastT = t;
+    perfWatch(raw);
+    renderRoom(dt);
   };
   ROOM.raf = requestAnimationFrame(loop);
 }

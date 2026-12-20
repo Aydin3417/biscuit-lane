@@ -955,7 +955,7 @@ function cellSprite(px, odd) {
   const key = Math.round(px) + '|' + (odd ? 1 : 0) + '|' + PAL.boardCell + '|' + (PAL.dark ? 'd' : 'l');
   let cv = bedCache.get(key);
   if (cv) return cv;
-  const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+  const dpr = pixelRatio();
   const W = Math.round(px) + 4;
   cv = document.createElement('canvas');
   cv.width = Math.round(W * dpr); cv.height = Math.round(W * dpr);

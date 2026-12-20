@@ -1318,7 +1318,7 @@ function tileSprite(type, sp, px, marks, blink, cheer) {
   const pad = Math.round(px * .16);
   const W = px + pad * 2;
   cv = document.createElement('canvas');
-  const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+  const dpr = pixelRatio();
   cv.width = Math.round(W * dpr); cv.height = Math.round(W * dpr);
   const c = cv.getContext('2d');
   c.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -1341,7 +1341,7 @@ function blockerSprite(kind, px, hp) {
   const pad = Math.round(px * .18);
   const W = Math.round(px) + pad * 2;
   cv = document.createElement('canvas');
-  const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+  const dpr = pixelRatio();
   cv.width = Math.round(W * dpr); cv.height = Math.round(W * dpr);
   const c = cv.getContext('2d');
   c.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -2033,7 +2033,7 @@ function mudOverSprite(px, hp) {
   if (cv) return cv;
   const W = Math.ceil(px) + 2;
   cv = document.createElement('canvas');
-  const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+  const dpr = pixelRatio();
   cv.width = Math.round(W * dpr); cv.height = Math.round(W * dpr);
   const cc = cv.getContext('2d');
   cc.setTransform(dpr, 0, 0, dpr, 0, 0);

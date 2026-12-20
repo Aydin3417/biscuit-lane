@@ -777,7 +777,7 @@ function paintArtCanvases(root) {
 }
 /* a canvas made ready to paint again: sized once, cleared after */
 function petCanvasCtx(cv, px, L) {
-  const d = Math.min(window.devicePixelRatio || 1, 2.5);
+  const d = pixelRatio();
   if (!L || cv.width !== Math.round(px * d)) return fitCanvas(cv, px, px);
   const c = cv.getContext('2d');
   c.setTransform(d, 0, 0, d, 0, 0);

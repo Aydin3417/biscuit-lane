@@ -168,9 +168,70 @@ function mix(a, b, t) {
 }
 function rgba(hexc, a) { const [r, g, b] = hex2rgb(hexc); return `rgba(${r},${g},${b},${a})`; }
 
+/* ---------- pixel ratio and frame pace ----------
+
+   A friend of the game played 1.7.5 from the Play closed test on 20 Dec
+   2026 and said it stuttered a little. Nothing here had ever been timed
+   on an Android phone (the desktop numbers are in the README with that
+   warning on them, and the emulator draws everything at ten frames a
+   second, so it cannot say), so what follows is the arithmetic of the
+   frame rather than a profile.
+
+   Every canvas was drawn at the screen's own pixel ratio up to 2.5. An
+   ordinary Android phone reports 2.625 to 3, so the board was a
+   1,000 x 2,200 canvas repainted whole on every frame, on a GPU that is
+   a fraction of an iPhone's. At 2 it is 820 wide and 36% fewer pixels a
+   frame; the pictures go up by 1.3 on the glass, which on a 6.5 inch
+   screen is not something a player can point to. iOS keeps 2.5: nobody
+   has said an iPhone stutters.
+
+   And a phone that still cannot keep up says so in the frame gaps. The
+   watch below steps the ratio down once more (to 1.5) after two and a
+   half seconds below about 38 frames a second, remembers it on the
+   phone, and tells telemetry, so the next player on that model starts
+   where this one ended up rather than finding out the same way. */
+let DPR_CAP = 2.5;
+try {
+  if (typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent || '')) DPR_CAP = 2;
+  const kept = +localStorage.getItem('pawtika-dpr');
+  if (kept >= 1 && kept < DPR_CAP) DPR_CAP = kept;
+} catch (e) { }
+function pixelRatio() {
+  return Math.min((typeof window !== 'undefined' && window.devicePixelRatio) || 1, DPR_CAP);
+}
+const PERF = { gap: 0, slow: 0 };
+function perfWatch(sec) {
+  if (!(sec > 0) || sec > .25) return;        /* a hitch or a tab coming back */
+  PERF.gap = PERF.gap ? PERF.gap * .9 + sec * .1 : sec;
+  PERF.slow = PERF.gap > .026 ? PERF.slow + sec : Math.max(0, PERF.slow - sec * .5);
+  if (PERF.slow < 2.5) return;
+  PERF.slow = 0; PERF.gap = 0;
+  const dev = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
+  const eff = Math.min(dev, DPR_CAP);
+  if (eff <= 1.5) return;
+  DPR_CAP = 1.5;
+  try { localStorage.setItem('pawtika-dpr', '1.5'); } catch (e) { }
+  if (typeof track === 'function') track('dpr_down', { to: 1.5, dev });
+  if (typeof onResize === 'function') onResize();
+}
+/* A 120Hz phone calls requestAnimationFrame 120 times a second, and the
+   board was redrawn on every one of them: twice the work of a 60Hz
+   screen for a board whose fastest thing is a falling tile, and a phone
+   that gets warm and then slows itself down to cool off. A loop asks
+   paced() first; on a screen at 100Hz or more it draws every other tick.
+   90Hz screens are left alone, since every other tick there is 45. */
+function pacer() { return { prev: 0, iv: 0, last: 0 }; }
+function paced(p, t) {
+  if (p.prev) { const d = t - p.prev; if (d > 0 && d < 50) p.iv = p.iv ? p.iv * .9 + d * .1 : d; }
+  p.prev = t;
+  if (p.iv && p.iv < 10 && t - p.last < 12.5) return false;
+  p.last = t;
+  return true;
+}
+
 /* ---------- canvas helpers ---------- */
 function fitCanvas(cv, w, h) {
-  const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+  const dpr = pixelRatio();
   cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
   cv.style.width = w + 'px'; cv.style.height = h + 'px';
   const c = cv.getContext('2d');

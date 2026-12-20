@@ -4,6 +4,25 @@
 /* Ambience behind the app frame: dust and the odd paw print,
    drifting up past the phone. Owned here, not by the scene layer. */
 const AMB = { ctx: null, w: 0, h: 0, list: [], raf: null, last: 0 };
+/* The motes drift in the stage around the app frame, and on a phone the
+   frame is the whole screen: they were a full-screen canvas at the
+   screen's pixel ratio, cleared and redrawn on every frame, behind an
+   opaque frame, the whole time the game was open. Nobody had ever seen
+   one on a phone. They run only where some of the stage shows. */
+function motesWanted() {
+  if (reduceMotion()) return false;
+  const f = $('.frame');
+  if (!f) return false;
+  return f.offsetWidth < window.innerWidth - 8 || f.offsetHeight < window.innerHeight - 8;
+}
+function motesSync() {
+  if (motesWanted()) {
+    if (!AMB.raf) { AMB.last = performance.now(); AMB.raf = requestAnimationFrame(motesLoop); }
+  } else if (AMB.raf) {
+    cancelAnimationFrame(AMB.raf); AMB.raf = null;
+    if (AMB.ctx) AMB.ctx.clearRect(0, 0, AMB.w, AMB.h);
+  }
+}
 function motesLayout() {
   const cv = $('#motes');
   const w = window.innerWidth, h = window.innerHeight;
@@ -55,6 +74,7 @@ function onResize() {
   if (resizeT) clearTimeout(resizeT);
   resizeT = setTimeout(() => {
     motesLayout();
+    motesSync();
     readPalette();
     clearSprites();
     if (SCREEN === 'home') roomLayout();
@@ -203,12 +223,12 @@ function boot() {
   numLocale(LANG);
   document.documentElement.lang = LANG;
 
+  if (/Android/i.test(navigator.userAgent || '')) document.documentElement.classList.add('android');
   applyTheme();
   readPalette();
   installApp();
   motesLayout();
-  AMB.last = performance.now();
-  if (!reduceMotion()) AMB.raf = requestAnimationFrame(motesLoop);
+  motesSync();
 
   paintLogo();
   /* The mark is a picture now and a picture takes a frame to decode, so
@@ -352,7 +372,7 @@ function boot() {
       catchUpPets(); heartTick(); syncPurse(); syncTabs();
       ADS.resumed();
       if (SAVE.hearts < HEART_MAX || heartsInfinite()) heartClockStart();
-      if (!AMB.raf && !reduceMotion()) { AMB.last = performance.now(); AMB.raf = requestAnimationFrame(motesLoop); }
+      motesSync();
       if (SCREEN === 'home') { renderHome(); roomLayout(); roomStart(); }
       if (SCREEN === 'game') { layoutBoard(); gameLoopStart(); }
     }

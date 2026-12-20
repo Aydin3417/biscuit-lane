@@ -784,6 +784,11 @@ canvas{ max-width:100%; }
   backdrop-filter:blur(3px); -webkit-backdrop-filter:blur(3px);
 }
 .veil.on{ opacity:1; }
+/* A backdrop blur is worked out again on every frame the canvas under it
+   changes, and the board keeps moving under a card. On an Android GPU a
+   full-screen blur(3px) is the dearest thing on the screen for a frosting
+   nobody looks at; the scrim alone darkens it the same. */
+html.android .veil, html.android .namecard{ backdrop-filter:none; -webkit-backdrop-filter:none; }
 .sheet{
   width:min(400px,100%); max-height:86dvh; overflow-y:auto; overscroll-behavior:contain;
   background:var(--surface); border:1px solid var(--line-soft); border-radius:26px;
@@ -2137,9 +2142,70 @@ function mix(a, b, t) {
 }
 function rgba(hexc, a) { const [r, g, b] = hex2rgb(hexc); return `rgba(${r},${g},${b},${a})`; }
 
+/* ---------- pixel ratio and frame pace ----------
+
+   A friend of the game played 1.7.5 from the Play closed test on 20 Dec
+   2026 and said it stuttered a little. Nothing here had ever been timed
+   on an Android phone (the desktop numbers are in the README with that
+   warning on them, and the emulator draws everything at ten frames a
+   second, so it cannot say), so what follows is the arithmetic of the
+   frame rather than a profile.
+
+   Every canvas was drawn at the screen's own pixel ratio up to 2.5. An
+   ordinary Android phone reports 2.625 to 3, so the board was a
+   1,000 x 2,200 canvas repainted whole on every frame, on a GPU that is
+   a fraction of an iPhone's. At 2 it is 820 wide and 36% fewer pixels a
+   frame; the pictures go up by 1.3 on the glass, which on a 6.5 inch
+   screen is not something a player can point to. iOS keeps 2.5: nobody
+   has said an iPhone stutters.
+
+   And a phone that still cannot keep up says so in the frame gaps. The
+   watch below steps the ratio down once more (to 1.5) after two and a
+   half seconds below about 38 frames a second, remembers it on the
+   phone, and tells telemetry, so the next player on that model starts
+   where this one ended up rather than finding out the same way. */
+let DPR_CAP = 2.5;
+try {
+  if (typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent || '')) DPR_CAP = 2;
+  const kept = +localStorage.getItem('pawtika-dpr');
+  if (kept >= 1 && kept < DPR_CAP) DPR_CAP = kept;
+} catch (e) { }
+function pixelRatio() {
+  return Math.min((typeof window !== 'undefined' && window.devicePixelRatio) || 1, DPR_CAP);
+}
+const PERF = { gap: 0, slow: 0 };
+function perfWatch(sec) {
+  if (!(sec > 0) || sec > .25) return;        /* a hitch or a tab coming back */
+  PERF.gap = PERF.gap ? PERF.gap * .9 + sec * .1 : sec;
+  PERF.slow = PERF.gap > .026 ? PERF.slow + sec : Math.max(0, PERF.slow - sec * .5);
+  if (PERF.slow < 2.5) return;
+  PERF.slow = 0; PERF.gap = 0;
+  const dev = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
+  const eff = Math.min(dev, DPR_CAP);
+  if (eff <= 1.5) return;
+  DPR_CAP = 1.5;
+  try { localStorage.setItem('pawtika-dpr', '1.5'); } catch (e) { }
+  if (typeof track === 'function') track('dpr_down', { to: 1.5, dev });
+  if (typeof onResize === 'function') onResize();
+}
+/* A 120Hz phone calls requestAnimationFrame 120 times a second, and the
+   board was redrawn on every one of them: twice the work of a 60Hz
+   screen for a board whose fastest thing is a falling tile, and a phone
+   that gets warm and then slows itself down to cool off. A loop asks
+   paced() first; on a screen at 100Hz or more it draws every other tick.
+   90Hz screens are left alone, since every other tick there is 45. */
+function pacer() { return { prev: 0, iv: 0, last: 0 }; }
+function paced(p, t) {
+  if (p.prev) { const d = t - p.prev; if (d > 0 && d < 50) p.iv = p.iv ? p.iv * .9 + d * .1 : d; }
+  p.prev = t;
+  if (p.iv && p.iv < 10 && t - p.last < 12.5) return false;
+  p.last = t;
+  return true;
+}
+
 /* ---------- canvas helpers ---------- */
 function fitCanvas(cv, w, h) {
-  const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+  const dpr = pixelRatio();
   cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
   cv.style.width = w + 'px'; cv.style.height = h + 'px';
   const c = cv.getContext('2d');
@@ -7387,7 +7453,7 @@ const SAVE_VERSION = 2;
 /* what a build calls itself when it reports anything. Bumped by hand,
    with android/app/build.gradle's versionName, so a crash from an old
    install is not read as one from the current one. */
-const APP_VERSION = '1.7.5';
+const APP_VERSION = '1.7.6';
 
 function migrate(d) {
   const v = d.v || 1;
@@ -12076,7 +12142,7 @@ function tileSprite(type, sp, px, marks, blink, cheer) {
   const pad = Math.round(px * .16);
   const W = px + pad * 2;
   cv = document.createElement('canvas');
-  const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+  const dpr = pixelRatio();
   cv.width = Math.round(W * dpr); cv.height = Math.round(W * dpr);
   const c = cv.getContext('2d');
   c.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -12099,7 +12165,7 @@ function blockerSprite(kind, px, hp) {
   const pad = Math.round(px * .18);
   const W = Math.round(px) + pad * 2;
   cv = document.createElement('canvas');
-  const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+  const dpr = pixelRatio();
   cv.width = Math.round(W * dpr); cv.height = Math.round(W * dpr);
   const c = cv.getContext('2d');
   c.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -12791,7 +12857,7 @@ function mudOverSprite(px, hp) {
   if (cv) return cv;
   const W = Math.ceil(px) + 2;
   cv = document.createElement('canvas');
-  const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+  const dpr = pixelRatio();
   cv.width = Math.round(W * dpr); cv.height = Math.round(W * dpr);
   const cc = cv.getContext('2d');
   cc.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -14340,7 +14406,7 @@ function cellSprite(px, odd) {
   const key = Math.round(px) + '|' + (odd ? 1 : 0) + '|' + PAL.boardCell + '|' + (PAL.dark ? 'd' : 'l');
   let cv = bedCache.get(key);
   if (cv) return cv;
-  const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+  const dpr = pixelRatio();
   const W = Math.round(px) + 4;
   cv = document.createElement('canvas');
   cv.width = Math.round(W * dpr); cv.height = Math.round(W * dpr);
@@ -18042,7 +18108,7 @@ const BOARD_PAD = 11;
 let TRAY = { key: '', cv: null, w: 0, h: 0, m: 0 };
 function stampTray(c) {
   const pad = BOARD_PAD, m = Math.ceil(pad * 1.7);
-  const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+  const dpr = pixelRatio();
   /* the outline is part of the tray now, so it is part of the key */
   const shaped = boardHasHoles(G.B);
   const outline = shaped ? G.B.cell.map(row => row.map(cell => cell.hole ? 1 : 0).join('')).join('/') : '';
@@ -20278,7 +20344,7 @@ function drawPerilPet(P) {
     turn(c, () => { c.save(); c.translate(ox, oy); drawBody(c, spec, s, o); c.restore(); });
   } else {
     /* tinted on a canvas of its own, so the tint lands on the animal only */
-    const dpr = Math.min((typeof window !== 'undefined' && window.devicePixelRatio) || 1, 2.5);
+    const dpr = pixelRatio();
     const w = Math.ceil(s * 2.6), h = Math.ceil(s * 2.6), ay = h * .45;
     const cv = G.perilPetCv || (G.perilPetCv = document.createElement('canvas'));
     if (cv.width !== Math.ceil(w * dpr) || cv.height !== Math.ceil(h * dpr)) { cv.width = Math.ceil(w * dpr); cv.height = Math.ceil(h * dpr); }
@@ -20531,7 +20597,7 @@ function drawDark(P) {
   const R = Math.max(0, G.lightShow) * cell * flick;
   const dark = won >= 0 ? Math.max(0, .9 - won * .5) : .9;
   if (dark <= 0) return;
-  const dpr = Math.min((typeof window !== 'undefined' && window.devicePixelRatio) || 1, 2.5);
+  const dpr = pixelRatio();
   const cv = G.darkCv || (G.darkCv = document.createElement('canvas'));
   if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
   const g = cv.getContext('2d');
@@ -21519,17 +21585,20 @@ function gameLoopStart() {
   if (G.running) return;
   G.running = true;
   G.lastT = performance.now();
+  const pace = pacer();
   const loop = t => {
     if (!G.running) return;
+    G.raf = requestAnimationFrame(loop);
+    if (!paced(pace, t)) return;
     const raw = (t - G.lastT) / 1000;
     const dt = Math.min(.05, raw);
     G.lastT = t;
     /* the real gap, before the clamp hides it: the effects layer scales
        itself down on a device that is not keeping up */
     FX.load(raw);
+    perfWatch(raw);
     busyWatch(dt);
     renderGame(dt);
-    G.raf = requestAnimationFrame(loop);
   };
   G.raf = requestAnimationFrame(loop);
 }
@@ -22543,12 +22612,16 @@ function roomStart() {
   roomLayout();
   ROOM.running = true;
   ROOM.lastT = performance.now();
+  const pace = pacer();
   const loop = t => {
     if (!ROOM.running) return;
-    const dt = Math.min(.05, (t - ROOM.lastT) / 1000);
-    ROOM.lastT = t;
-    renderRoom(dt);
     ROOM.raf = requestAnimationFrame(loop);
+    if (!paced(pace, t)) return;
+    const raw = (t - ROOM.lastT) / 1000;
+    const dt = Math.min(.05, raw);
+    ROOM.lastT = t;
+    perfWatch(raw);
+    renderRoom(dt);
   };
   ROOM.raf = requestAnimationFrame(loop);
 }
@@ -24745,7 +24818,7 @@ function paintArtCanvases(root) {
 }
 /* a canvas made ready to paint again: sized once, cleared after */
 function petCanvasCtx(cv, px, L) {
-  const d = Math.min(window.devicePixelRatio || 1, 2.5);
+  const d = pixelRatio();
   if (!L || cv.width !== Math.round(px * d)) return fitCanvas(cv, px, px);
   const c = cv.getContext('2d');
   c.setTransform(d, 0, 0, d, 0, 0);
@@ -28130,7 +28203,7 @@ function napSpecs(n) {
 function napSprite(spec, size, awake) {
   const key = (NS.b ? NS.b.n : 0) + ':' + spec.breed.id + ':' + spec.fur + ':' + spec.eyes + ':' + (spec.hat || '') + ':' + size + ':' + (awake ? 1 : 0);
   if (NS.sprites[key]) return NS.sprites[key];
-  const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+  const dpr = pixelRatio();
   const cv = document.createElement('canvas');
   cv.width = cv.height = Math.ceil(size * dpr);
   const c = cv.getContext('2d');
@@ -28160,7 +28233,7 @@ function napLayout() {
    and stamped every frame. */
 function napPaintLayer() {
   const b = NS.b, n = b.n, S = NS.cvs;
-  const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+  const dpr = pixelRatio();
   const L = document.createElement('canvas');
   L.width = L.height = Math.ceil(S * dpr);
   const c = L.getContext('2d');
@@ -28323,9 +28396,11 @@ function napDraw() {
     return true;
   });
 }
-function napLoop() {
+const NAP_PACE = pacer();
+function napLoop(t) {
   NS.raf = requestAnimationFrame(napLoop);
   if (document.hidden || SCREEN !== 'nap') return;
+  if (!paced(NAP_PACE, t)) return;
   napDraw();
   /* the clock on the screen, once a second is plenty */
   const s = Math.floor(napElapsed() / 1000);
@@ -28697,6 +28772,25 @@ EV.on('repaint', () => { NS.layer = null; NS.sprites = {}; if (SCREEN === 'nap')
 /* Ambience behind the app frame: dust and the odd paw print,
    drifting up past the phone. Owned here, not by the scene layer. */
 const AMB = { ctx: null, w: 0, h: 0, list: [], raf: null, last: 0 };
+/* The motes drift in the stage around the app frame, and on a phone the
+   frame is the whole screen: they were a full-screen canvas at the
+   screen's pixel ratio, cleared and redrawn on every frame, behind an
+   opaque frame, the whole time the game was open. Nobody had ever seen
+   one on a phone. They run only where some of the stage shows. */
+function motesWanted() {
+  if (reduceMotion()) return false;
+  const f = $('.frame');
+  if (!f) return false;
+  return f.offsetWidth < window.innerWidth - 8 || f.offsetHeight < window.innerHeight - 8;
+}
+function motesSync() {
+  if (motesWanted()) {
+    if (!AMB.raf) { AMB.last = performance.now(); AMB.raf = requestAnimationFrame(motesLoop); }
+  } else if (AMB.raf) {
+    cancelAnimationFrame(AMB.raf); AMB.raf = null;
+    if (AMB.ctx) AMB.ctx.clearRect(0, 0, AMB.w, AMB.h);
+  }
+}
 function motesLayout() {
   const cv = $('#motes');
   const w = window.innerWidth, h = window.innerHeight;
@@ -28748,6 +28842,7 @@ function onResize() {
   if (resizeT) clearTimeout(resizeT);
   resizeT = setTimeout(() => {
     motesLayout();
+    motesSync();
     readPalette();
     clearSprites();
     if (SCREEN === 'home') roomLayout();
@@ -28896,12 +28991,12 @@ function boot() {
   numLocale(LANG);
   document.documentElement.lang = LANG;
 
+  if (/Android/i.test(navigator.userAgent || '')) document.documentElement.classList.add('android');
   applyTheme();
   readPalette();
   installApp();
   motesLayout();
-  AMB.last = performance.now();
-  if (!reduceMotion()) AMB.raf = requestAnimationFrame(motesLoop);
+  motesSync();
 
   paintLogo();
   /* The mark is a picture now and a picture takes a frame to decode, so
@@ -29045,7 +29140,7 @@ function boot() {
       catchUpPets(); heartTick(); syncPurse(); syncTabs();
       ADS.resumed();
       if (SAVE.hearts < HEART_MAX || heartsInfinite()) heartClockStart();
-      if (!AMB.raf && !reduceMotion()) { AMB.last = performance.now(); AMB.raf = requestAnimationFrame(motesLoop); }
+      motesSync();
       if (SCREEN === 'home') { renderHome(); roomLayout(); roomStart(); }
       if (SCREEN === 'game') { layoutBoard(); gameLoopStart(); }
     }

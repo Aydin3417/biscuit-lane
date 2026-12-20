@@ -169,7 +169,7 @@ const BOARD_PAD = 11;
 let TRAY = { key: '', cv: null, w: 0, h: 0, m: 0 };
 function stampTray(c) {
   const pad = BOARD_PAD, m = Math.ceil(pad * 1.7);
-  const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+  const dpr = pixelRatio();
   /* the outline is part of the tray now, so it is part of the key */
   const shaped = boardHasHoles(G.B);
   const outline = shaped ? G.B.cell.map(row => row.map(cell => cell.hole ? 1 : 0).join('')).join('/') : '';
@@ -2405,7 +2405,7 @@ function drawPerilPet(P) {
     turn(c, () => { c.save(); c.translate(ox, oy); drawBody(c, spec, s, o); c.restore(); });
   } else {
     /* tinted on a canvas of its own, so the tint lands on the animal only */
-    const dpr = Math.min((typeof window !== 'undefined' && window.devicePixelRatio) || 1, 2.5);
+    const dpr = pixelRatio();
     const w = Math.ceil(s * 2.6), h = Math.ceil(s * 2.6), ay = h * .45;
     const cv = G.perilPetCv || (G.perilPetCv = document.createElement('canvas'));
     if (cv.width !== Math.ceil(w * dpr) || cv.height !== Math.ceil(h * dpr)) { cv.width = Math.ceil(w * dpr); cv.height = Math.ceil(h * dpr); }
@@ -2658,7 +2658,7 @@ function drawDark(P) {
   const R = Math.max(0, G.lightShow) * cell * flick;
   const dark = won >= 0 ? Math.max(0, .9 - won * .5) : .9;
   if (dark <= 0) return;
-  const dpr = Math.min((typeof window !== 'undefined' && window.devicePixelRatio) || 1, 2.5);
+  const dpr = pixelRatio();
   const cv = G.darkCv || (G.darkCv = document.createElement('canvas'));
   if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
   const g = cv.getContext('2d');
@@ -3646,17 +3646,20 @@ function gameLoopStart() {
   if (G.running) return;
   G.running = true;
   G.lastT = performance.now();
+  const pace = pacer();
   const loop = t => {
     if (!G.running) return;
+    G.raf = requestAnimationFrame(loop);
+    if (!paced(pace, t)) return;
     const raw = (t - G.lastT) / 1000;
     const dt = Math.min(.05, raw);
     G.lastT = t;
     /* the real gap, before the clamp hides it: the effects layer scales
        itself down on a device that is not keeping up */
     FX.load(raw);
+    perfWatch(raw);
     busyWatch(dt);
     renderGame(dt);
-    G.raf = requestAnimationFrame(loop);
   };
   G.raf = requestAnimationFrame(loop);
 }
