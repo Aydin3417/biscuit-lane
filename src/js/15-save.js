@@ -95,7 +95,7 @@ const SAVE_VERSION = 2;
 /* what a build calls itself when it reports anything. Bumped by hand,
    with android/app/build.gradle's versionName, so a crash from an old
    install is not read as one from the current one. */
-const APP_VERSION = '1.7.6';
+const APP_VERSION = '1.7.7';
 
 function migrate(d) {
   const v = d.v || 1;

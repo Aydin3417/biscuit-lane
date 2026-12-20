@@ -1806,7 +1806,7 @@ function customiseSheet(breedIdx, done, o) {
   const names = NAME_POOL[BREEDS[breedIdx].species];
   const m = modal(`
     <h2>${o.title || breedName(breedIdx)}</h2>
-    <canvas id="csArt" width="140" height="140" style="width:140px;height:140px;align-self:center"></canvas>
+    <canvas id="csArt" width="144" height="144" style="width:144px;height:144px;align-self:center"></canvas>
     <div class="eyebrow">${T('onb_coat')}</div>
     <div class="choiceGrid" id="csCoats" style="grid-template-columns:repeat(3,1fr)"></div>
     <div class="eyebrow">${T('onb_eyes')}</div>
@@ -1817,10 +1817,17 @@ function customiseSheet(breedIdx, done, o) {
     <div class="row"><button class="btn ghost" id="csCancel">${o.cancel || T('cancel')}</button>
     <button class="btn primary" id="csOk">${o.ok || T('onb_done')}</button></div>
   `, o.keepIsDone ? { dismissable: false } : undefined);
+  /* The animal is a picture now, and a picture at size s spans .445 s
+     above its origin to 1.01 s below and 1.15 s across (measured on all
+     six breeds, 20 Dec 2026). Drawn at 64 from y 16, as the drawn pet
+     was, its ears were cut 12px short at the top and the 60px under its
+     paws were empty: a tester's screenshot of the card after the first
+     win showed a small animal over a hole. At 92 from y 44 it runs 3px
+     to 137px of a 144px box and 106px across. */
   const art = () => {
-    const c = fitCanvas($('#csArt', m.el), 140, 140);
-    c.translate(70, 16);
-    drawBody(c, specOf(breedIdx, BREEDS[breedIdx].coats[coat], EYE_COLORS[eye].hex), 64, { mouth: 'smile' });
+    const c = fitCanvas($('#csArt', m.el), 144, 144);
+    c.translate(72, 44);
+    drawBody(c, specOf(breedIdx, BREEDS[breedIdx].coats[coat], EYE_COLORS[eye].hex), 92, { mouth: 'smile' });
   };
   $('#csCoats', m.el).innerHTML = BREEDS[breedIdx].coats.map((co, i) => `
     <button class="choice ${i === coat ? 'on' : ''}" data-coat="${i}" style="padding:9px 4px">
