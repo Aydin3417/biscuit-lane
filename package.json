@@ -43,7 +43,9 @@
     "test:fast": "node test/run-all.js quick",
     "test:till-live": "node test/till-live.js",
     "test:ads": "node test/ads.js",
-    "test:native": "node test/native.js"
+    "test:native": "node test/native.js",
+    "test:lang": "node test/lang.js",
+    "test:fonts": "node tools/fonts.js --check"
   },
   "devDependencies": {
     "playwright": "^1.62.1"

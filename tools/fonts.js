@@ -67,12 +67,7 @@ function charset() {
   /* and the ones a player types: a pet name can be anything, so the
      Latin and Turkish alphabets go in whole rather than only the letters
      that happen to appear in the shipped copy */
-  add('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ');
-  add('çğıöşüÇĞİÖŞÜâîû');
-  /* and the alphabets of the five languages added on 15 Nov 2026, whole,
-     for the same reason: a pet called Señor Müller has to be drawable */
-  add('áàâäãåçéèêëíìîïñóòôöõúùûüýÿœæßÁÀÂÄÃÅÇÉÈÊËÍÌÎÏÑÓÒÔÖÕÚÙÛÜÝŒÆ¿¡«»„‚ºª');
-  add('0123456789');
+  add(LETTERS);
   add(' !"#$%&\'()*+,-./:;<=>?@[\\]^_`{|}~');
   add('·×—–…’‘“”€₺');
 
@@ -88,20 +83,44 @@ function charset() {
   return out.sort().join('');
 }
 
+/* The letters no face may be without: the alphabets of the seven
+   languages the game speaks, and the digits. Everything else charset()
+   gathers is wanted; these are owed, and the run fails without them —
+   see covers() below for what happened while nothing checked. */
+const LETTERS = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ' +
+  'çğıöşüÇĞİÖŞÜâîû' +
+  /* the five languages added on 15 Nov 2026, whole, for the same reason
+     as the Turkish ones: a pet called Señor Müller has to be drawable */
+  'áàâäãåçéèêëíìîïñóòôöõúùûüýÿœæßÁÀÂÄÃÅÇÉÈÊËÍÌÎÏÑÓÒÔÖÕÚÙÛÜÝŒÆ¿¡«»„‚ºª' +
+  '0123456789';
+
 const CSS_URL = (fam, w) =>
   'https://fonts.googleapis.com/css2?family=' + fam + ':wght@' + w + '&display=swap';
 
-/* Google serves woff2 only to user agents that admit to supporting it */
-const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 ' +
-  '(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
+/* THE WHOLE FACE, NOT A SLICE OF IT.
+
+   This asked as a modern browser, was handed the face cut into woff2
+   slices by script, and kept "the last, which is the widest". The last
+   is `latin`, the narrowest: U+0000-00FF and a few strays, of which
+   dotless ı happens to be one. ğ, ş, İ, Ğ and Ş live in `latin-ext`,
+   the slice before it, and were never downloaded. The subsetter was
+   then asked for them, did not have them, and said nothing — so from
+   the day the faces were embedded every one of those five letters was
+   drawn by the phone's own sans-serif in the middle of a Grandstander
+   word. Measured on 22 Dec 2026 in all seven faces; "Sandığa" and
+   "ŞEKERLEME" on the home screen were the ones that gave it away.
+
+   A user agent too old for woff2 is sent one TrueType file holding
+   every script the face has, which is what a subsetter wants to be
+   given. Same family version, same outlines, same metrics as the
+   slices — they are cut from it. */
+const UA = 'Mozilla/4.0';
 
 async function fetchFace(fam, weight) {
   const css = await (await fetch(CSS_URL(fam, weight), { headers: { 'User-Agent': UA } })).text();
-  /* the latin-ext block carries the Turkish letters; take every source
-     the sheet offers and keep the last, which is the widest */
-  const urls = css.match(/https:\/\/fonts\.gstatic\.com\/[^)]+\.woff2/g) || [];
-  if (!urls.length) throw new Error(fam + ' ' + weight + ': woff2 bulunamadı');
-  const res = await fetch(urls[urls.length - 1], { headers: { 'User-Agent': UA } });
+  const urls = css.match(/https:\/\/fonts\.gstatic\.com\/[^)]+\.ttf/g) || [];
+  if (urls.length !== 1) throw new Error(fam + ' ' + weight + ': tek bir ttf bekleniyordu, ' + urls.length + ' geldi');
+  const res = await fetch(urls[0], { headers: { 'User-Agent': UA } });
   if (!res.ok) throw new Error(fam + ' ' + weight + ': ' + res.status);
   return Buffer.from(await res.arrayBuffer());
 }
@@ -110,7 +129,7 @@ let PY = 'python3';
 try { execFileSync(PY, ['--version'], { stdio: 'pipe' }); } catch (e) { PY = 'python'; }
 function subset(buf, chars) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'bl-font-'));
-  const inFile = path.join(tmp, 'in.woff2');
+  const inFile = path.join(tmp, 'in.ttf');
   const outFile = path.join(tmp, 'out.woff2');
   const txtFile = path.join(tmp, 'chars.txt');
   fs.writeFileSync(inFile, buf);
@@ -126,12 +145,53 @@ function subset(buf, chars) {
   return out;
 }
 
+/* Which of these characters a font cannot draw.
+
+   fontTools.subset drops a character it has no glyph for and exits
+   nought, which is the right default for a subsetter and the reason
+   the missing Turkish letters went unseen for months. So the answer is
+   read back out of the file that will actually be embedded, not out of
+   the request that was made for it. */
+function missing(buf, chars) {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'bl-font-'));
+  const file = path.join(tmp, 'face.bin');
+  fs.writeFileSync(file, buf);
+  const out = execFileSync(PY, ['-c',
+    'import sys, json\nfrom fontTools.ttLib import TTFont\n' +
+    'print(json.dumps(sorted(TTFont(sys.argv[1]).getBestCmap().keys())))', file],
+    { stdio: ['ignore', 'pipe', 'pipe'] }).toString();
+  fs.rmSync(tmp, { recursive: true, force: true });
+  const has = new Set(JSON.parse(out));
+  return [...chars].filter(ch => !has.has(ch.codePointAt(0)));
+}
+const hex = list => list.map(ch => ch + ' U+' + ch.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')).join(', ');
+
+/* The faces as they sit in src/fonts.css, decoded. */
+function embedded() {
+  const css = fs.readFileSync(OUT, 'utf8');
+  const out = [];
+  const re = /@font-face\{font-family:"([^"]+)";font-style:normal;font-weight:(\d+);[^}]*?base64,([A-Za-z0-9+\/=]+)\)/g;
+  let m;
+  while ((m = re.exec(css))) out.push({ fam: m[1], weight: +m[2], buf: Buffer.from(m[3], 'base64') });
+  return out;
+}
+
 (async () => {
   if (process.argv.includes('--check')) {
     if (!fs.existsSync(OUT)) { console.log('src/fonts.css yok'); process.exit(1); }
     const css = fs.readFileSync(OUT, 'utf8');
-    const faces = (css.match(/@font-face/g) || []).length;
-    console.log(faces + ' yüz gömülü, ' + Math.round(css.length / 1024) + ' KB');
+    const faces = embedded();
+    console.log(faces.length + ' yüz gömülü, ' + Math.round(css.length / 1024) + ' KB');
+    /* and what they can draw: fetches nothing, so it can be run anywhere
+       python and fontTools are, to ask whether the file in the tree is
+       still whole */
+    let bad = faces.length !== FACES.length;
+    for (const f of faces) {
+      const gone = missing(f.buf, LETTERS);
+      if (gone.length) { bad = true; console.log('  ' + f.fam + ' ' + f.weight + ' çizemiyor: ' + hex(gone)); }
+    }
+    if (bad) { console.log('eksik harf ya da yüz var'); process.exit(1); }
+    console.log('yedi dilin bütün harfleri her yüzde var');
     return;
   }
 
@@ -150,6 +210,13 @@ function subset(buf, chars) {
   for (const [fam, weight] of FACES) {
     const raw = await fetchFace(fam, weight);
     const small = subset(raw, chars);
+    /* a letter of one of the seven alphabets is a failure; anything else
+       the face simply does not have (Karla has no lira sign) is said
+       out loud and left to the fallback it always had */
+    const gone = missing(small, chars);
+    const owed = gone.filter(ch => LETTERS.includes(ch));
+    if (owed.length) throw new Error(fam + ' ' + weight + ' şu harfleri çizemiyor: ' + hex(owed));
+    if (gone.length) console.log('  ' + fam + ' ' + weight + ' yüzünde yok (yedek yazı tipine düşer): ' + hex(gone));
     total += small.length;
     console.log('  ' + fam.padEnd(14) + weight + '   ' +
       String(Math.round(raw.length / 1024)).padStart(4) + ' KB -> ' +

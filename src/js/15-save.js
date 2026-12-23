@@ -50,7 +50,14 @@ function freshSave() {
        the system's own dialog — see 16-notify.js. Defaulting it true
        would have the settings screen showing a switch that is on while
        nothing can actually be delivered. */
-    settings: { sound: true, music: true, haptics: true, lang: 'en', theme: 'auto', marks: false, telemetry: true, notify: false },
+    /* `lang` starts empty, and empty means "nobody has chosen yet": boot
+       reads the phone's own language and writes it here. It started as
+       'en', which boot took for a choice — so the branch that asks the
+       phone never ran, and every new player on a Turkish, Brazilian or
+       German phone met the adoption screen and the first level's led
+       moves in English, with seven languages sitting in the file. Found
+       on 22 Dec 2026 by opening a clean profile with a tr-TR locale. */
+    settings: { sound: true, music: true, haptics: true, lang: '', theme: 'auto', marks: false, telemetry: true, notify: false },
     badges: {},
     daily: { day: 0, done: false, best: 0, streak: 0 },
     jar: { fill: 0, opened: 0 },   // the treat jar, filled by playing

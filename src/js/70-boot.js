@@ -198,6 +198,21 @@ function installApp() {
   document.addEventListener('gesturestart', e => e.preventDefault());
 }
 
+/* The first of the phone's languages that the game speaks, or English.
+   Codes arrive as 'tr', 'tr-TR', 'pt_BR', 'es-419': the language is the
+   part before the first separator. */
+function deviceLang() {
+  let list = [];
+  try {
+    list = (navigator.languages && navigator.languages.length ? Array.from(navigator.languages) : [navigator.language]);
+  } catch (e) { list = []; }
+  for (let i = 0; i < list.length; i++) {
+    const code = String(list[i] || '').toLowerCase().split(/[-_]/)[0];
+    if (LANGS.some(l => l[0] === code)) return code;
+  }
+  return 'en';
+}
+
 function boot() {
   const had = loadSave();
   /* the live numbers: the save's copy now, today's when the fetch lands;
@@ -213,11 +228,22 @@ function boot() {
   });
   castRebuild();          /* who stands in each board slot, before anything draws */
   /* the saved choice, or the phone's own language where the game speaks
-     it, or English */
+     it, or English.
+
+     A save that already names a language keeps it, whatever the phone
+     says: it may be a choice made in Settings, and the game cannot tell
+     that from the 'en' every save was born with before 22 Dec 2026 (see
+     freshSave). So nobody who is already playing is moved; only a save
+     with no language yet asks the phone.
+
+     The phone's list is read in its own order, and the first language
+     the game speaks wins — a phone set to Kurdish then Turkish gets
+     Turkish, where reading only the first entry gave it English.
+     WKWebView offers a single entry, the one iOS resolved against
+     CFBundleLocalizations; Android offers the whole list. */
   if (SAVE.settings.lang && LANGS.some(l => l[0] === SAVE.settings.lang)) LANG = SAVE.settings.lang;
   else {
-    const want = (navigator.language || 'en').toLowerCase().slice(0, 2);
-    LANG = LANGS.some(l => l[0] === want) ? want : 'en';
+    LANG = deviceLang();
     SAVE.settings.lang = LANG;
   }
   numLocale(LANG);

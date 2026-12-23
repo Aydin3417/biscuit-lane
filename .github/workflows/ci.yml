@@ -92,6 +92,13 @@ jobs:
       - name: Wide net — every screen, every sheet, real moves
         run: npm run hunt
 
+      # Every other browser step opens the game as an en-US phone, which
+      # is the one phone a language bug cannot be seen on: a clean install
+      # was English everywhere for three months and all of the above
+      # stayed green. This one opens a clean profile per locale.
+      - name: The first screen speaks the phone's language
+        run: npm run test:lang
+
   # The full difficulty sweeps: nine games a level, bare and cared-for,
   # across the handcrafted lane and the endless run. This is the job that
   # would notice a curve sliding, and the only reason it is not on every
