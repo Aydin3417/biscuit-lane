@@ -1405,7 +1405,7 @@ const LEVELS = [
     n: 1, w: 7, h: 7, types: 5, moves: 15, goals: [[GK.COLLECT, 0, 12]], base: 8000, want: 0.99, tut: 'swap',
     deal: ['3412341', '2143012', '4320234', '0020130', '3102041', '1431203', '1234123']
   },
-  { n: 2, w: 7, h: 7, types: 5, moves: 24, goals: [[GK.COLLECT, 3, 33], [GK.COLLECT, 1, 28]], base: 10700, want: 0.95 },
+  { n: 2, w: 7, h: 7, types: 5, moves: 25, goals: [[GK.COLLECT, 3, 33], [GK.COLLECT, 1, 28]], base: 10700, want: 0.95 },
   /* A score goal is the one kind of level a person cannot plan: nothing
      on the board says which swap is worth more, so the only strategy is
      to keep matching and hope the cascade is kind. Measured with the
@@ -1418,17 +1418,17 @@ const LEVELS = [
      35, where a player has specials to make and knows it. */
   { n: 3, w: 7, h: 8, types: 5, moves: 27, goals: [[GK.COLLECT, 2, 30]], base: 9500, want: 1, tut: 'special' },
   {
-    n: 4, w: 7, h: 8, types: 5, moves: 18, goals: [[GK.MUD, 0, 76]], base: 10000, want: 0.92,
+    n: 4, w: 7, h: 8, types: 5, moves: 18, goals: [[GK.MUD, 0, 76]], base: 10000, want: 0.95,
     map: ['.......', 'MMMMMMM', 'MMMMMMM', 'MMMMMMM', 'MMMMMMM', 'MMMMMMM', 'MMMMMMM', '.......']
   },
-  { n: 5, w: 8, h: 8, types: 5, moves: 27, goals: [[GK.COLLECT, 2, 50], [GK.COLLECT, 4, 40]], base: 16600, want: 0.9 },
+  { n: 5, w: 8, h: 8, types: 5, moves: 29, goals: [[GK.COLLECT, 2, 50], [GK.COLLECT, 4, 40]], base: 16600, want: 0.95 },
   {
-    n: 6, w: 8, h: 8, types: 5, moves: 16, goals: [[GK.CRATE, 0, 28]], base: 7200, want: 0.89,
+    n: 6, w: 8, h: 8, types: 5, moves: 17, goals: [[GK.CRATE, 0, 28]], base: 7200, want: 0.95,
     map: ['..cccc..', '.cc..cc.', 'cc....cc', 'c......c', 'c......c', 'cc....cc', '.cc..cc.', '..cccc..']
   },
   { n: 7, w: 8, h: 8, types: 5, moves: 30, goals: [[GK.RESCUE, 0, 2]], base: 8700, want: 0.95, tut: 'rescue' },
   {
-    n: 8, w: 8, h: 8, types: 5, moves: 38, goals: [[GK.COLLECT, 4, 60], [GK.MUD, 0, 16]], base: 19000, want: 0.85,
+    n: 8, w: 8, h: 8, types: 5, moves: 38, goals: [[GK.COLLECT, 4, 60], [GK.MUD, 0, 16]], base: 19000, want: 0.95,
     map: ['........', '.mmmmmm.', '.m....m.', '.m....m.', '.m....m.', '.m....m.', '.mmmmmm.', '........']
   },
   {
@@ -1436,7 +1436,7 @@ const LEVELS = [
     map: ['##....##', '#......#', '........', '........', '........', '........', '#......#', '##....##']
   },
   {
-    n: 10, w: 8, h: 9, types: 5, moves: 40, goals: [[GK.COLLECT, 1, 82], [GK.COLLECT, 3, 64]], base: 25900, want: 0.79,
+    n: 10, w: 8, h: 9, types: 5, moves: 42, goals: [[GK.COLLECT, 1, 82], [GK.COLLECT, 3, 64]], base: 25900, want: 0.92,
     map: ['##....##', '#......#', '........', '........', '........', '........', '........', '........', '........']
   },
   {
@@ -1464,7 +1464,7 @@ const LEVELS = [
     map: ['........', '...mm...', '..mmmm..', '.mmmmmm.', 'mmmmmmmm', '.mmmmmm.', '..mmmm..', '...mm...', '........']
   },
   {
-    n: 17, w: 8, h: 9, types: 6, moves: 26, goals: [[GK.MUD, 0, 22], [GK.COLLECT, 2, 32]], base: 12000, want: 0.83,
+    n: 17, w: 8, h: 9, types: 6, moves: 31, goals: [[GK.MUD, 0, 22], [GK.COLLECT, 2, 32]], base: 12000, want: 0.83,
     map: ['........', '.mmmmmm.', '.m....m.', '.m....m.', '.m....m.', '.m....m.', '.m....m.', '.mmmmmm.', '........']
   },
   {
@@ -1472,11 +1472,11 @@ const LEVELS = [
     map: ['C......C', '........', '..cccc..', '..c..c..', '..c..c..', '..cccc..', '........', 'C......C', '........']
   },
   {
-    n: 19, w: 8, h: 9, types: 6, moves: 29, goals: [[GK.COLLECT, 0, 40], [GK.COLLECT, 2, 34], [GK.COLLECT, 5, 29]], base: 15100, want: 0.78,
+    n: 19, w: 8, h: 9, types: 6, moves: 38, goals: [[GK.COLLECT, 0, 40], [GK.COLLECT, 2, 34], [GK.COLLECT, 5, 29]], base: 15100, want: 0.78,
     map: ['####..##', '###....#', '##......', '#.......', '........', '........', '........', '........', '........']
   },
   {
-    n: 20, w: 8, h: 9, types: 6, moves: 20, goals: [[GK.RESCUE, 0, 1], [GK.COLLECT, 3, 26]], base: 10500, want: 0.71,
+    n: 20, w: 8, h: 9, types: 6, moves: 27, goals: [[GK.RESCUE, 0, 1], [GK.COLLECT, 3, 26]], base: 10500, want: 0.71,
     map: ['..####..', '..####..', '........', '........', '........', '........', '........', '........', '........']
   },
   {
@@ -1504,7 +1504,7 @@ const LEVELS = [
     map: ['##....##', '#......#', '#......#', '........', '........', '........', '........', '........', '........']
   },
   {
-    n: 27, w: 8, h: 9, types: 6, moves: 20, goals: [[GK.CRATE, 0, 22]], base: 9100, want: 0.78,
+    n: 27, w: 8, h: 9, types: 6, moves: 28, goals: [[GK.CRATE, 0, 22]], base: 9100, want: 0.78,
     map: ['CC....CC', 'C......C', '..cccc..', '..c..c..', '..c..c..', '..cccc..', 'C......C', 'CC....CC', '........']
   },
   {
@@ -1512,11 +1512,11 @@ const LEVELS = [
     map: ['MMMMMMMM', 'MMMMMMMM', '........', '........', '........', '........', '........', '........', '........']
   },
   {
-    n: 29, w: 8, h: 9, types: 6, moves: 21, goals: [[GK.RESCUE, 0, 2], [GK.COLLECT, 5, 18]], base: 8700, want: 0.75,
+    n: 29, w: 8, h: 9, types: 6, moves: 28, goals: [[GK.RESCUE, 0, 2], [GK.COLLECT, 5, 18]], base: 8700, want: 0.75,
     map: ['.######.', '.######.', '..####..', '........', '........', '........', '........', '........', '........']
   },
   {
-    n: 30, w: 8, h: 9, types: 6, moves: 18, goals: [[GK.BRAMBLE, 0, 20], [GK.SCORE, 0, 10000]], base: 10600, want: 0.64,
+    n: 30, w: 8, h: 9, types: 6, moves: 26, goals: [[GK.BRAMBLE, 0, 20], [GK.SCORE, 0, 10000]], base: 10600, want: 0.64,
     map: ['........', '........', '.vvvvvv.', '.v....v.', '.v....v.', '.v....v.', '.vvvvvv.', '........', '........']
   },
   {

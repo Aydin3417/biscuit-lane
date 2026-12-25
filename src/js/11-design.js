@@ -201,7 +201,19 @@ const DAILY_CLEAR = .85;
    about half, which is "stuck once"; a super-hard level a third of the
    time, "stuck twice". The adaptive budget (15-save.js) gives a move
    back from the third failure, so nobody is stuck for good. */
-const HARD_FROM = 17, SUPER_FROM = 20;
+/* FROM 37 AND 40, NOT 17 AND 20 (23 Dec 2026).
+
+   The first hard level was the seventeenth and the first super-hard one
+   the twentieth, which is the end of a new player's first sitting: five
+   hearts, a level drawn at 40% and then one at 28%, and the session
+   ends on an empty purse. In the month to 17 Dec no new iOS player got
+   past level 18. Royal Match keeps its first hard level for 39. The
+   beats themselves are as the owner asked for them on 17 Nov — the 7th,
+   9th and 10th of a block, 40% and 28% — they begin two blocks later,
+   after a day or two of play rather than inside the first hour. Levels
+   17, 19, 20, 27, 29 and 30 are ordinary lane levels again and were
+   refitted to their own `want` on the real game (test/real-run.js). */
+const HARD_FROM = 37, SUPER_FROM = 40;
 function tierOf(n) {
   if (!(n > 0) || n === DAILY_LEVEL) return '';
   if (n >= SUPER_FROM && isGate(n)) return 'super';
@@ -214,18 +226,33 @@ function tierOf(n) {
    every block as well, so the run meets one every five levels. Each new
    kind comes in turn before any repeats, the flood first because it is
    the one that explains itself. Not on a level that teaches something. */
-const PERIL_FROM = 15, PERIL_TWICE_FROM = 62;
+/* AND ONE BEFORE ALL OF THOSE, AT LEVEL 9 (23 Dec 2026). The rescue is
+   the one thing here no other match-3 has — the player's own named
+   animal, frightened, with the water coming — and the first of them sat
+   at 15, which almost nobody new had reached. Nine is inside the first
+   sitting, after the last of the opening's lessons (7) and before the
+   first gate (10); it costs no heart and may be walked past. It is the
+   flood, as the first one always was, so every later rescue is the kind
+   that used to come one slot earlier. */
+const PERIL_FIRST = 9, PERIL_FROM = 15, PERIL_TWICE_FROM = 62;
 const PERIL_ORDER = ['flood', 'frost', 'balloon', 'raft', 'dark', 'balance', 'fuse'];
+function perilSlot(n) {
+  return n === PERIL_FIRST || (n >= PERIL_FROM && (n % BLOCK === 5 || (n >= PERIL_TWICE_FROM && n % BLOCK === 2)));
+}
 function perilAt(n) {
-  if (!(n >= PERIL_FROM) || n === DAILY_LEVEL) return null;
-  const slot = n % BLOCK === 5 || (n >= PERIL_TWICE_FROM && n % BLOCK === 2);
-  if (!slot) return null;
+  if (!(n >= PERIL_FIRST) || n === DAILY_LEVEL) return null;
+  if (!perilSlot(n)) return null;
   if (typeof LEVELS !== 'undefined' && LEVELS[n - 1] && LEVELS[n - 1].tut) return null;
   /* counted in slots, so the order is the order they are met in */
   let i = 0;
-  for (let m = PERIL_FROM; m < n; m++) if (m % BLOCK === 5 || (m >= PERIL_TWICE_FROM && m % BLOCK === 2)) i++;
+  for (let m = PERIL_FIRST; m < n; m++) if (perilSlot(m)) i++;
   return PERIL_ORDER[i % PERIL_ORDER.length];
 }
+/* The opening: the levels a new player is still deciding in. A first
+   try at one of them takes no heart (inOpening, 15-save.js) — a heart
+   is the price of a mistake, and nobody should be charged for mistakes
+   in the ten levels that teach the game. */
+const OPENING = 10;
 function tierWant(n, tier) {
   /* 0 at level 61, 1 by the end of the descent */
   const late = n < RUN_START ? 0 : 1 - Math.exp(-(n - RUN_START) / EASE_OVER);

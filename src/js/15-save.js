@@ -463,9 +463,16 @@ function heartsIn() {
   if (SAVE.hearts >= HEART_MAX) return 0;
   return Math.max(0, HEART_REFILL - (now() - SAVE.heartAt));
 }
-function spendHeart() {
+/* A level of the opening the player has not cleared yet: its tries are
+   free (OPENING, 11-design.js). Cleared once, it costs what every level
+   costs, so the opening cannot be farmed for anything. */
+function inOpening(n) { return n > 0 && n <= OPENING && n !== DAILY_LEVEL && !(SAVE.stars && SAVE.stars[n]); }
+function spendHeart(free) {
   heartTick();
-  if (heartsInfinite()) { SAVE.heartHeld = false; persist(); return true; }
+  /* `free`: an attempt that costs nothing and so holds nothing — the
+     opening's first tries (inOpening, above). Said by the caller,
+     which knows the level; this file does not. */
+  if (free || heartsInfinite()) { SAVE.heartHeld = false; persist(); return true; }
   if (SAVE.hearts <= 0) return false;
   heartClockStart();
   if (SAVE.hearts === HEART_MAX) SAVE.heartAt = now();
@@ -556,7 +563,11 @@ function adaptMoves(n, base, fails) {
      player who lost level 4 or 9 met the same board with the same budget
      until they left. Of 41 new iOS players in the month to 17 Dec, 7
      reached level 3 and 3 level 5. Never a cut here, only help. */
-  if (n < 15) return n >= 2 && fails >= 1 ? Math.min(5, 2 + fails) : 0;
+  /* To 30 since 23 Dec 2026, when the hard levels moved out to 37: the
+     first thirty are the ones a new player meets in the first two days,
+     and the help that begins at the first loss should cover all of them
+     rather than stop at 14. */
+  if (n <= 30) return n >= 2 && fails >= 1 ? Math.min(5, 2 + fails) : 0;
   const k = rule.k || 1;
   if (fails >= 3) {
     const help = Math.min(isGate(n) ? 3 : 4, fails - 2);

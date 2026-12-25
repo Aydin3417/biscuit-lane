@@ -1,5 +1,11 @@
 /* ---------- rewarded video ----------
 
+   READ THIS FIRST: what follows describes the game as it shipped on
+   30 Sep 2026, rewarded only. Since 17 Nov 2026 there is also a break
+   between levels (breakAfterWin, further down), the owner's decision,
+   and since 23 Dec 2026 it waits for level 30 (TUNE_ADS_DEFAULT,
+   14-tune.js). The paragraph below is kept as the reasoning it was.
+
    Rewarded only. The player asks for every video, at a moment they
    already wanted something, and nothing in the game ever interrupts a
    level, a menu or a win with one. tools/revenue.js measured the other

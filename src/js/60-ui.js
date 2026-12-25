@@ -465,6 +465,9 @@ function renderHome() {
   const go = () => {
     /* the same route "Carry on" takes at the end of a level: the lane
        underneath, then the card for where you are */
+    /* walked past the first job: counted, and not asked again */
+    if (HOME_COACH === 'task') { SAVE.seen.home = 2; persist(); track('meet_home_skip', {}); }
+    if (HOME_COACH !== 'feed') HOME_COACH = null;
     SFX.tap();
     setScreen('map');
     mapLayout();
@@ -482,6 +485,90 @@ function renderHome() {
   const foot = $('#homeFoot');
   foot.innerHTML = `<button class="btn primary big wide" id="playBar">${IC.play}${T('lvl_intro', { n: nextN })}${tierOf(nextN) ? ` <span class="tierChip ${tierOf(nextN)}">${IC.flame}${T(tierOf(nextN) === 'super' ? 'g_gate' : 'g_hard')}</span>` : ''}${nextN > 0 && nextN !== DAILY_LEVEL && perilAt(nextN) ? ` <span class="tierChip rescue">${IC.heart}${T('rescue_chip')}</span>` : ''}</button>`;
   $('#playBar', foot).addEventListener('click', go);
+  homeCoach(pad, pet, foodCount);
+}
+/* THE HOUSE AND THE ANIMAL, MET ONCE EACH.
+
+   "Carry on" takes a new player from level 1 to level 7 without the
+   home screen ever coming up, and the one line that mentions it is
+   "+1 ★ for the house" on a card they are about to dismiss. Played as a
+   clean install on 22 Dec 2026, it was possible to be eight levels in
+   and never have seen the room, the jobs the stars pay for, or the four
+   needs that decide the next level's bonus — which is everything this
+   game has that the one beside it on the shelf has not.
+
+   So two moments, each once, neither a card and neither a wall:
+
+     the room   after the second level is won, "Carry on" goes home
+                instead of to level 3, with the first job's button
+                ringed and a line over it. One tap lays the rug, the
+                animal says so, and the ring moves to the big button
+                that was always there — which is also the way past, for
+                a player who would rather play.
+     the bowl   the first time home is opened with the animal hungry
+                enough to have lost its two moves (food under 70), the
+                Feed button is ringed with the reason beside it. Not at
+                a fixed level: a new animal is full for hours, and
+                teaching "feed me for a bonus" to somebody whose animal
+                already has the bonus teaches nothing.
+
+   HOME_COACH is where the ring is. It lives in memory only; the save
+   keeps `seen.home` and `seen.care`, so a relaunch never repeats one. */
+let HOME_COACH = null;
+function meetHomeDue(n) {
+  if (SAVE.seen.home || n === DAILY_LEVEL || n < 2 || (SAVE.reached || 1) > OPENING) return false;
+  const h = homeState(), p = currentProject();
+  if (!p || Object.keys(h.done).length) return false;
+  const t = p.tasks.find(x => !h.done[x.id]);
+  return !!t && h.stars >= t.cost;
+}
+function meetHome(n) {
+  SAVE.seen.home = 1; persist();
+  HOME_COACH = 'task';
+  track('meet_home', { n: n });
+  gameLoopStop();
+  setScreen('home');
+  renderHome();
+  const sc = $('#scr-home .scroller');
+  if (sc) sc.scrollTop = 0;
+}
+function homeCoach(pad, pet, foodCount) {
+  /* the job was done with the ring on it */
+  if (HOME_COACH === 'task' && Object.keys(homeState().done).length) {
+    HOME_COACH = 'play';
+    SAVE.seen.home = 2; persist();
+    track('meet_home_done', {});
+    setTimeout(() => { if (SCREEN === 'home') showMood(T('meet_home_done', { name: pet.name })); }, 900);
+  }
+  let fresh = false;
+  if (!HOME_COACH && !SAVE.seen.care && SAVE.reached > 3 && pet.food < 70 && foodCount > 0 && !pet.asleep) {
+    HOME_COACH = 'feed'; fresh = true;
+    SAVE.seen.care = 1; persist();
+    track('meet_care', { food: Math.round(pet.food) });
+  }
+  if (!HOME_COACH) return;
+  const tip = (text, cls) => `<p class="coachTip ${cls || ''}">${text}</p>`;
+  if (HOME_COACH === 'task') {
+    const b = $('[data-task].primary', pad);
+    if (!b) { HOME_COACH = null; return; }
+    b.classList.add('coachPulse');
+    b.closest('.task').insertAdjacentHTML('beforebegin', tip(T('meet_home_tip', { name: pet.name })));
+  } else if (HOME_COACH === 'play') {
+    const b = $('#playBar');
+    if (b) b.classList.add('coachPulse');
+  } else if (HOME_COACH === 'feed') {
+    const b = $('#careFeed'), row = $('.careRow', pad);
+    if (!b || !row) { HOME_COACH = null; return; }
+    b.classList.add('coachPulse');
+    row.insertAdjacentHTML('beforebegin', tip(T('meet_care_tip', { name: pet.name })));
+    /* looked up again when the time comes: the home screen is drawn afresh
+       by anything that changes it, and the row found above is by then a
+       row that is no longer on the page */
+    if (fresh) setTimeout(() => {
+      const r = $('#homePad .careRow');
+      if (SCREEN === 'home' && HOME_COACH === 'feed' && !sheetIsOpen() && r) r.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }, 700);
+  }
 }
 function showMood(text) {
   const b = $('#moodBubble');
@@ -494,6 +581,7 @@ function showMood(text) {
 }
 function afterCare(pet, moodKey, bondXp, careKind) {
   track('care', { kind: careKind || 'none', bond: pet ? pet.bond : 0 });
+  if (HOME_COACH === 'feed' && careKind === 'feed') { HOME_COACH = null; track('meet_care_done', {}); }
   const grew = addBond(pet, bondXp);
   const newTrait = careKind ? bumpCare(pet, careKind) : null;
   pet.lastCare = now();
@@ -2245,13 +2333,13 @@ function openLevelIntro(n) {
   const pet = activePet();
   const perks = perksFor(pet);
   const chosen = {};
-  if (SAVE.hearts <= 0 && !heartsInfinite()) { noHeartsSheet(); return; }
+  if (SAVE.hearts <= 0 && !heartsInfinite() && !inOpening(n)) { noHeartsSheet(); return; }
   /* straight in, the first time through the opening levels. Everything
      the Start button does, in the same order — the heart is still spent,
      the screen still changes, and the level's own coach mark still
      runs. Skipping the card must not skip the level's cost. */
   if (n !== DAILY_LEVEL && n < INTRO_FROM && !SAVE.stars[n]) {
-    if (!spendHeart()) { noHeartsSheet(); return; }
+    if (!spendHeart(inOpening(n))) { noHeartsSheet(); return; }
     track('level_skip_intro', { n: n });
     syncPurse();
     setScreen('game');
@@ -2371,7 +2459,7 @@ function openLevelIntro(n) {
        used to cost two of them and start one level */
     if (starting) return;
     starting = true;
-    if (!spendHeart()) { m.close(); noHeartsSheet(); return; }
+    if (!spendHeart(inOpening(n))) { m.close(); noHeartsSheet(); return; }
     const start = {};
     PRE_BOOSTERS.forEach(id => { if (chosen[id] && SAVE.boosters[id] > 0) { SAVE.boosters[id]--; if (id !== 'moves') start[id] = 1; } });
     if (PRE_BOOSTERS.some(id => chosen[id])) { persist(); track('pre_use', { n, ids: PRE_BOOSTERS.filter(id => chosen[id]).join('.') }); }
@@ -2635,7 +2723,7 @@ function noHeartsSheet() {
     <span style="color:var(--rose);width:52px;height:52px;align-self:center">${IC.heart}</span>
     <h2>${T('lvl_no_hearts')}</h2>
     <p id="nhLine">${line()}</p>
-    <div class="row">
+    <div class="row rowWrap">
       <button class="btn ghost" id="nhWait">${T('lvl_wait')}</button>
       <button class="btn primary" id="nhBuy">${T('lvl_buy_hearts', { n: ECON.heartRefillTreats })}</button>
     </div>
@@ -2862,6 +2950,17 @@ function showWin() {
   const badgeCoins = wonBadges.reduce((a, b) => a + (b.coins || 0), 0);
   const badgeTreats = wonBadges.reduce((a, b) => a + (b.treats || 0), 0);
 
+  /* THE FIRST FIVE CARDS SAY THREE THINGS.
+
+     Level 1's card, read on 22 Dec 2026: three stars, coins, a house
+     star, bond points, and "For the shelf: First one home, Perfectionist,
+     One good move +85" — four kinds of reward and a shelf nobody had
+     been shown, at the first win of a first sitting. Until level 5 a
+     first clear shows the stars, the coins and the star for the house,
+     which is the one the room is about to ask for (maybeMeetHome).
+     Nothing is withheld: bond and badges are paid as before and the
+     purse in the top bar counts them; they are only not itemised. */
+  const plain = first && n > 0 && n <= 5;
   const m = modal(`
     ${pet ? `<div class="winPet"><canvas data-body="${pet.breed}" data-coat="${pet.coat}"
       data-eye="${petEye(pet)}" data-hat="${pet.hat}" data-collar="${pet.collar}"
@@ -2875,12 +2974,12 @@ function showWin() {
       <span class="reward" id="wCoins" style="color:var(--accent-strong)">${IC.coin}<span class="num">+${coins}</span></span>
       ${treats ? `<span class="reward" style="color:var(--plum)">${IC.treat}+${treats}</span>` : ''}
       ${homeStars ? `<span class="reward homeStar"><span class="pstar" aria-hidden="true"></span>+${homeStars}</span>` : ''}
-      <span class="reward" style="color:var(--sage)">${IC.paw}+${bondXp} ${T('win_bond')}</span>
+      ${plain ? '' : `<span class="reward" style="color:var(--sage)">${IC.paw}+${bondXp} ${T('win_bond')}</span>`}
     </div>
     ${homeStars ? `<p class="winHome">${T('win_home', { n: homeStars })}</p>` : ''}
-    ${evOpen() && G.n > 0 ? (() => { const st = evState(); const nx = evCollectNext(st); return `<p class="winEvent">${T('ev_collect_t', { breed: breedName(evBreed(st.week)) })}: <b class="num">${Math.min(st.got, nx.need)} / ${nx.need}</b>${evRaceOn() && !st.raced ? ' · ' + T('ev_race_t') + ': <b class="num">' + st.run + ' / ' + EV_RACE.need + '</b>' : ''}</p>`; })() : ''}
+    ${evOpen() && G.n > 0 && !plain ? (() => { const st = evState(); const nx = evCollectNext(st); return `<p class="winEvent">${T('ev_collect_t', { breed: breedName(evBreed(st.week)) })}: <b class="num">${Math.min(st.got, nx.need)} / ${nx.need}</b>${evRaceOn() && !st.raced ? ' · ' + T('ev_race_t') + ': <b class="num">' + st.run + ' / ' + EV_RACE.need + '</b>' : ''}</p>`; })() : ''}
     ${first && coins > 0 && ADS.offer('double') ? adCta('wDouble', { coins: coins * 2, treats: 1 }, T('ad_double', { n: coins * 2 }), '×3') : ''}
-    ${wonBadges.length ? `<div class="goalItem winBadges"><span class="rosette fam-${wonBadges[0].fam}">${IC[wonBadges[0].icon] || IC.crown}</span>
+    ${wonBadges.length && !plain ? `<div class="goalItem winBadges"><span class="rosette fam-${wonBadges[0].fam}">${IC[wonBadges[0].icon] || IC.crown}</span>
       <span class="t"><b>${T('win_badges', { names: wonBadges.map(badgeName).join(', ') })}</b></span>
       <span class="pill warn">${badgeCoins ? '+' + badgeCoins : ''}${badgeTreats ? ' +' + badgeTreats + IC.treat : ''}</span></div>` : ''}
     ${jarFilled && jarFull() ? `<div class="offer">
@@ -2942,6 +3041,8 @@ function showWin() {
      a cascade running underneath it. The next level starts when the
      shelf is clear. */
   const goOn = () => {
+    /* once, after the second level: home first (meetHome, above) */
+    if (meetHomeDue(n)) { meetHome(n); return; }
     gameLoopStop();
     setScreen('map');
     mapLayout();
@@ -3237,7 +3338,7 @@ function showLose() {
     m.close();
     forfeitHeart();
     if (rescue) { startLevel(G.n, { perks: [], reseed: Math.floor(Math.random() * 9999) }); return; }
-    if (!spendHeart()) { noHeartsSheet(); leaveLevel(); return; }
+    if (!spendHeart(inOpening(G.n))) { noHeartsSheet(); leaveLevel(); return; }
     syncPurse();
     const pet2 = activePet();
     startLevel(G.n, { perks: perksFor(pet2), reseed: Math.floor(Math.random() * 9999) });
@@ -3690,10 +3791,21 @@ function openSettings() {
    and Dusk from eight at night, checked again each minute; Day and
    Dusk in the settings still fix either. */
 function laneEvening() { const h = new Date().getHours(); return h >= 20 || h < 6; }
+/* DAY, UNTIL THE OPENING IS BEHIND THEM (23 Dec 2026).
+
+   Most installs happen in the evening, and Auto gave an evening install
+   Dusk: a navy adoption screen, a navy board, and the first level's led
+   move dimming that board a second time. Photographed side by side on
+   22 Dec the two are not close — Day is the warm game on the store
+   page, Dusk at first sight is a darker and older-looking one. So Auto
+   keeps Day until the first ten levels are cleared, whatever the hour,
+   and follows the lane's clock from then on. A player who picks Dusk in
+   Settings gets Dusk at once: this reads Auto only. */
+function autoTheme() { return laneEvening() && (SAVE.reached || 1) > OPENING ? 'dark' : 'light'; }
 let THEME_NOW = null;
 function applyTheme() {
   const t = SAVE.settings.theme;
-  THEME_NOW = t === 'auto' ? (laneEvening() ? 'dark' : 'light') : t;
+  THEME_NOW = t === 'auto' ? autoTheme() : t;
   document.documentElement.setAttribute('data-theme', THEME_NOW);
   readPalette();
   themeColorSync();   /* the strip above the top bar follows Day and Dusk */

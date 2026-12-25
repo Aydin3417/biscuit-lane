@@ -348,7 +348,7 @@ function boot() {
   }
   /* auto turns over at eight in the evening and six in the morning */
   setInterval(() => {
-    if (SAVE.settings.theme === 'auto' && (laneEvening() ? 'dark' : 'light') !== THEME_NOW) applyTheme();
+    if (SAVE.settings.theme === 'auto' && autoTheme() !== THEME_NOW) applyTheme();
   }, 60000);
   /* A phone in a pocket should not be running a game loop. The browser
      throttles rAF for a hidden tab anyway, but "throttled" is not

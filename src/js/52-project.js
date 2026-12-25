@@ -24,6 +24,19 @@
    Looks tab. Coins keep what they are good for — food, toys, boosters,
    hats, collars, the other paints, and carrying on a lost level.
 
+   THE HOUSE WAS FINISHED IN TEN DAYS (23 Dec 2026). Twenty-six jobs
+   for 63 stars, and a first clear pays one: the last coat of paint went
+   on around level 63, the eleventh day at six levels a day, and what
+   was left of "my animal and my house" after that was a chest every
+   ten stars. The first room is as it was — fifteen stars, a job after
+   almost every level, because that is where the habit is made. The
+   three after it cost one and a half, two and a half and four times
+   what they did (29, 47 and 48 stars; 139 in all), which with the walk's
+   star a day is a little over two and a half weeks. No new picture was
+   needed for it and none was drawn: a longer house than this wants more
+   rooms, not dearer ones, and that is the next thing to make once the
+   first-day numbers say the opening holds.
+
    When every project is done the stars do not stop meaning something:
    each ten opens a chest. The art for more rooms can come later; a
    currency that dead-ends is worse than one that pays in a box. */
@@ -44,32 +57,32 @@ const PROJECTS = [
   { id: 'play', en: 'The play corner', tr: 'Oyun köşesi',
     reward: { coins: 250, treats: 5, booster: 'moves' },
     tasks: [
-      { id: 'p-chest', give: ['furniture', 'toychest'], cost: 2, en: 'A chest for the toys', tr: 'Oyuncaklar için bir sandık' },
-      { id: 'p-paint', give: ['theme', 'mint'], cost: 2, en: 'Paint the walls mint', tr: 'Duvarları nane yeşiline boya' },
-      { id: 'p-tower', give: ['furniture', 'tower'], cost: 3, en: 'A tower to climb', tr: 'Tırmanmak için bir kule' },
-      { id: 'p-birds', give: ['furniture', 'window'], cost: 3, en: 'A bird feeder to watch', tr: 'İzlemek için bir kuş yemliği' },
-      { id: 'p-bean', give: ['furniture', 'beanbag'], cost: 3, en: 'A beanbag to sink into', tr: 'Bir armut koltuk' },
-      { id: 'p-print', give: ['furniture', 'poster'], cost: 2, en: 'Frame a painting', tr: 'Duvara bir tablo as' },
-      { id: 'p-lights', give: ['furniture', 'lights'], cost: 3, en: 'String up fairy lights', tr: 'Işık zinciri as' }
+      { id: 'p-chest', give: ['furniture', 'toychest'], cost: 3, en: 'A chest for the toys', tr: 'Oyuncaklar için bir sandık' },
+      { id: 'p-paint', give: ['theme', 'mint'], cost: 3, en: 'Paint the walls mint', tr: 'Duvarları nane yeşiline boya' },
+      { id: 'p-tower', give: ['furniture', 'tower'], cost: 5, en: 'A tower to climb', tr: 'Tırmanmak için bir kule' },
+      { id: 'p-birds', give: ['furniture', 'window'], cost: 5, en: 'A bird feeder to watch', tr: 'İzlemek için bir kuş yemliği' },
+      { id: 'p-bean', give: ['furniture', 'beanbag'], cost: 5, en: 'A beanbag to sink into', tr: 'Bir armut koltuk' },
+      { id: 'p-print', give: ['furniture', 'poster'], cost: 3, en: 'Frame a painting', tr: 'Duvara bir tablo as' },
+      { id: 'p-lights', give: ['furniture', 'lights'], cost: 5, en: 'String up fairy lights', tr: 'Işık zinciri as' }
     ] },
   { id: 'nook', en: 'The reading nook', tr: 'Okuma köşesi',
     reward: { coins: 350, treats: 8, booster: 'swap' },
     tasks: [
-      { id: 'n-paint', give: ['theme', 'butter'], cost: 2, en: 'Paint the walls buttermilk', tr: 'Duvarları ayran rengine boya' },
-      { id: 'n-books', give: ['furniture', 'bookcase'], cost: 3, en: 'A bookcase, top shelf theirs', tr: 'Bir kitaplık koy' },
-      { id: 'n-rocker', give: ['furniture', 'rocker'], cost: 3, en: 'A rocking chair', tr: 'Sallanan bir sandalye' },
-      { id: 'n-cactus', give: ['furniture', 'cactus'], cost: 2, en: 'A cactus nobody chews', tr: 'Kimsenin kemirmediği bir kaktüs' },
-      { id: 'n-fish', give: ['furniture', 'fishbowl'], cost: 3, en: 'A fishbowl to stare at', tr: 'Seyretmek için bir akvaryum' },
-      { id: 'n-basket', give: ['furniture', 'basket'], cost: 2, en: 'A basket for everything', tr: 'Her şey için bir sepet' },
-      { id: 'n-plant', give: ['furniture', 'monstera'], cost: 3, en: 'A monstera that never stops', tr: 'Kocaman bir deve tabanı' }
+      { id: 'n-paint', give: ['theme', 'butter'], cost: 5, en: 'Paint the walls buttermilk', tr: 'Duvarları ayran rengine boya' },
+      { id: 'n-books', give: ['furniture', 'bookcase'], cost: 8, en: 'A bookcase, top shelf theirs', tr: 'Bir kitaplık koy' },
+      { id: 'n-rocker', give: ['furniture', 'rocker'], cost: 8, en: 'A rocking chair', tr: 'Sallanan bir sandalye' },
+      { id: 'n-cactus', give: ['furniture', 'cactus'], cost: 5, en: 'A cactus nobody chews', tr: 'Kimsenin kemirmediği bir kaktüs' },
+      { id: 'n-fish', give: ['furniture', 'fishbowl'], cost: 8, en: 'A fishbowl to stare at', tr: 'Seyretmek için bir akvaryum' },
+      { id: 'n-basket', give: ['furniture', 'basket'], cost: 5, en: 'A basket for everything', tr: 'Her şey için bir sepet' },
+      { id: 'n-plant', give: ['furniture', 'monstera'], cost: 8, en: 'A monstera that never stops', tr: 'Kocaman bir deve tabanı' }
     ] },
   { id: 'evening', en: 'The evening room', tr: 'Akşam odası',
     reward: { coins: 450, treats: 10, booster: 'shuffle' },
     tasks: [
-      { id: 'e-paint', give: ['theme', 'night'], cost: 3, en: 'Paint the walls deep blue', tr: 'Duvarları gece mavisine boya' },
-      { id: 'e-kennel', give: ['furniture', 'kennel'], cost: 3, en: 'A kennel indoors', tr: 'İçeride bir kulübe' },
-      { id: 'e-moss', give: ['theme', 'moss'], cost: 3, en: 'Try the walls in moss', tr: 'Duvarları yosun yeşiline boya' },
-      { id: 'e-clay', give: ['theme', 'clay'], cost: 3, en: 'Or terracotta, warmer', tr: 'Duvarları kiremit rengine boya' }
+      { id: 'e-paint', give: ['theme', 'night'], cost: 12, en: 'Paint the walls deep blue', tr: 'Duvarları gece mavisine boya' },
+      { id: 'e-kennel', give: ['furniture', 'kennel'], cost: 12, en: 'A kennel indoors', tr: 'İçeride bir kulübe' },
+      { id: 'e-moss', give: ['theme', 'moss'], cost: 12, en: 'Try the walls in moss', tr: 'Duvarları yosun yeşiline boya' },
+      { id: 'e-clay', give: ['theme', 'clay'], cost: 12, en: 'Or terracotta, warmer', tr: 'Duvarları kiremit rengine boya' }
     ] }
 ];
 function projectTheme(id) { return PROJECTS.some(p => p.tasks.some(t => t.give[0] === 'theme' && t.give[1] === id)); }

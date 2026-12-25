@@ -45,6 +45,7 @@
     "test:ads": "node test/ads.js",
     "test:native": "node test/native.js",
     "test:lang": "node test/lang.js",
+    "test:opening": "node test/opening.js",
     "test:fonts": "node tools/fonts.js --check"
   },
   "devDependencies": {

@@ -17,6 +17,9 @@ const steps = [
      typo in a bucket reaching every phone at once */
   ['the live-tuning file, clamped', 'live-tune.js', []],
   ['the budget that follows the player', 'adapt.js', []],
+  /* the first sittings: where the hard levels begin, the first rescue,
+     the hearts the opening does not take, the break that waits for 30 */
+  ['the opening, as decided', 'opening.js', []],
   ['the house project, a star at a time', 'project.js', []],
   ['the events of the week', 'events.js', []],
   ['five more languages, held to the English', 'l10n.js', []],

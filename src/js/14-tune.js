@@ -63,7 +63,11 @@ const TUNE_NOTICE_MAX = 240;
    no break before level ten, never more often than every second win or
    every ninety seconds, and the adaptive budget can be switched off or
    halved, doubled at most, never pushed past its own clamps. */
-const TUNE_ADS_DEFAULT = { on: 1, from: 20, every: 3, gap: 180 };
+/* From 30 since 23 Dec 2026 (it was 20 here and 12 in the live file):
+   29 breaks were shown in the month to 17 Dec, worth a few kuruş, and a
+   forced advert is the first thing players of this genre complain of.
+   The first thirty levels are where a new player decides to stay. */
+const TUNE_ADS_DEFAULT = { on: 1, from: 30, every: 3, gap: 180 };
 const TUNE_ADAPT_DEFAULT = { on: 1, k: 1 };
 
 const TUNE = {

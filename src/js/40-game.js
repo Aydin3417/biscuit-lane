@@ -2098,7 +2098,12 @@ function perilTick(dt) {
 /* seconds to the next step: longer the nearer the animal */
 function perilBeatLen() {
   const k = perilProgress();
-  return PERIL.beat * (1 + PERIL.ease * k * k);
+  /* The first rescue of all (level 9) on a slower clock: it is met in
+     the first sitting by somebody who has never seen one, and a slow
+     thinker lost five in fourteen at the ordinary beat (14 Dec). The
+     danger should be felt there, not paid for. */
+  const first = G.n === PERIL_FIRST && !(SAVE.stars && SAVE.stars[G.n]) ? 1.4 : 1;
+  return PERIL.beat * first * (1 + PERIL.ease * k * k);
 }
 function modalUp() {
   const m = document.getElementById('modals');

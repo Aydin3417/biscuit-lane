@@ -56,7 +56,7 @@ let bad = 0;
 const ok = (cond, name, got) => { console.log((cond ? '  ✓ ' : '  ✗ ') + name + (cond ? '' : '   got ' + JSON.stringify(got))); if (!cond) bad++; };
 const fresh = () => { const s = X.freshSave(); s.pets = []; X.setSave(s); return s; };
 
-const hardN = [17, 19, 27].find(n => X.tierOf(n) === 'hard'), superN = [20, 30].find(n => X.tierOf(n) === 'super');
+const hardN = [37, 39, 47].find(n => X.tierOf(n) === 'hard'), superN = [40, 50].find(n => X.tierOf(n) === 'super');
 ok(X.starsForLevel(3) === 1, 'an ordinary first clear pays one star', X.starsForLevel(3));
 ok(X.starsForLevel(hardN) === 2, 'a hard level pays two (' + hardN + ')', X.starsForLevel(hardN));
 ok(X.starsForLevel(superN) === 3, 'a super-hard level pays three (' + superN + ')', X.starsForLevel(superN));
