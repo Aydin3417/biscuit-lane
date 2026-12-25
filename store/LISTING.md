@@ -671,6 +671,36 @@ not automated.
    allows two active ones per account), four commands, then `BACKEND` in
    `src/js/10-data.js`.
 
+## What's new — 1.7.8
+
+The opening, reworked after the 22 Dec audit: the phone's language at
+first launch, no hearts taken in levels 1-10, the hard tiers from 37 and
+40, the first rescue at 9, the house met after level 2, a 139-star house,
+the basket icon, and the between-levels break from level 30. The other
+five languages' text is in store/l10n/<lang>.json. Every line is checked
+against the build: "no ad breaks in your first thirty levels" is true
+only with server/config/live.json (from 30) in the bucket.
+
+**English**
+
+```
+• The game now opens in your phone's language.
+• A gentler start: the first ten levels never cost a heart, and the hard levels come later.
+• Your pet's first rescue arrives sooner, at level 9.
+• Meet your home: lay the first rug after level 2, and see how a well-fed pet helps on the board.
+• A bigger house to finish, a new icon, and no ad breaks in your first thirty levels.
+```
+
+**Türkçe**
+
+```
+• Oyun artık telefonunun dilinde açılıyor.
+• Daha yumuşak bir başlangıç: ilk on bölümde can gitmiyor, zor bölümler daha sonra geliyor.
+• İlk kurtarma bölümü artık 9. bölümde.
+• Evinle tanış: 2. bölümden sonra ilk halıyı ser, tok bir dostun bölümde nasıl yardım ettiğini gör.
+• Daha uzun süren bir ev, yeni ikon ve ilk otuz bölümde bölüm arası reklam yok.
+```
+
 ## What's new — 1.7.1
 
 Rescue levels (every ten levels from 15: seven dangers on a clock, each
